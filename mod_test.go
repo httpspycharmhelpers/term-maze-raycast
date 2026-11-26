@@ -104,7 +104,7 @@ func TestModBuildWarnsBeforeExecution(t *testing.T) {
 		t.Fatal("build ran without confirmation")
 	}
 	out, code = cmdMod([]string{"build", "builder", "--yes"})
-	if code != 0 || !strings.Contains(out, "构建完成") {
+	if code != 0 || !strings.Contains(out, "Build complete") {
 		t.Fatalf("confirmed build failed: %q code=%d", out, code)
 	}
 	if data, err := os.ReadFile(filepath.Join(modPath, "result.txt")); err != nil || strings.TrimSpace(string(data)) != "BUILT" {

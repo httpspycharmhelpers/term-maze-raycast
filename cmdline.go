@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// ---- 命令行词法/语法 ----
+// ---- commandlinelexing/syntax ----
 
 type opType int
 
@@ -18,7 +18,7 @@ const (
 )
 
 type pipeline struct {
-	op   opType // 与上一个 pipeline 的连接方式（首个为 opStart）
+	op   opType
 	cmds [][]string
 }
 
@@ -27,7 +27,6 @@ type tok struct {
 	val  string
 }
 
-// tokenize 切分命令行：支持 "..." 与 '...' 引号、反斜杠转义、|  ||  &&  ;
 func tokenize(line string) ([]tok, error) {
 	var toks []tok
 	rs := []rune(line)
@@ -71,7 +70,7 @@ func tokenize(line string) ([]tok, error) {
 				i++
 			}
 			if !closed {
-				return nil, fmt.Errorf("引号未闭合")
+				return nil, fmt.Errorf("unterminated quote")
 			}
 		case '|', '&', ';':
 			flush()
@@ -104,7 +103,6 @@ func tokenize(line string) ([]tok, error) {
 	return toks, nil
 }
 
-// parse 把 token 组装成用 ; / && / || 连接的 pipeline 序列，每个 pipeline 内含 | 分隔的命令
 func parse(line string) ([]pipeline, error) {
 	toks, err := tokenize(line)
 	if err != nil {
@@ -123,7 +121,7 @@ func parse(line string) ([]pipeline, error) {
 	finalizePipe := func(op opType) error {
 		finalizeCmd()
 		if len(curPipe) == 0 {
-			return fmt.Errorf("语法错误：运算符后缺少命令")
+			return fmt.Errorf("syntax error: missing command after operator")
 		}
 		cmds := make([][]string, len(curPipe))
 		for i, c := range curPipe {
@@ -144,7 +142,7 @@ func parse(line string) ([]pipeline, error) {
 		case "|":
 			finalizeCmd()
 			if len(curPipe) == 0 {
-				return nil, fmt.Errorf("语法错误：| 前缺少命令")
+				return nil, fmt.Errorf("syntax error: missing command before |")
 			}
 		case "&&", "||", ";":
 			if err := finalizePipe(opSemi); err != nil {
@@ -156,7 +154,7 @@ func parse(line string) ([]pipeline, error) {
 				pipes[len(pipes)-1].op = opOr
 			}
 		case "&":
-			return nil, fmt.Errorf("不支持单独的 &，请用 &&")
+			return nil, fmt.Errorf("standalone & is not supported; use &&")
 		}
 	}
 	if err := finalizePipe(opStart); err != nil {
@@ -165,9 +163,8 @@ func parse(line string) ([]pipeline, error) {
 	return pipes, nil
 }
 
-// ---- 执行 ----
+// ---- execute ----
 
-// executeLine 执行一整行命令，把输出交给 UI 打印，返回退出码
 func executeLine(line string) int {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -203,13 +200,12 @@ type cmdResult struct {
 	code int
 }
 
-// runPipeline 经典管道：stdout 依次接入下一命令 stdin，返回最后一个命令的结果
 func runPipeline(cmds [][]string) cmdResult {
 	var feed []byte
 	var last cmdResult
 	for _, c := range cmds {
 		if len(c) == 0 {
-			return cmdResult{text: "空命令", code: 127}
+			return cmdResult{text: "empty command", code: 127}
 		}
 		last = runCmd(c, feed)
 		feed = []byte(last.text)
@@ -219,7 +215,7 @@ func runPipeline(cmds [][]string) cmdResult {
 
 func runCmd(args []string, stdin []byte) cmdResult {
 	if len(args) == 0 {
-		return cmdResult{code: 127, text: "空命令"}
+		return cmdResult{code: 127, text: "empty command"}
 	}
 	name := args[0]
 	if h, ok := builtins[name]; ok {
@@ -227,11 +223,10 @@ func runCmd(args []string, stdin []byte) cmdResult {
 		return cmdResult{text: out, code: code}
 	}
 	if isUnimplemented(name) {
-		return cmdResult{text: fmt.Sprintf("%s：功能尚未实现，敬请期待", name), code: 1}
+		return cmdResult{text: fmt.Sprintf("%s: not implemented yet", name), code: 1}
 	}
-	// 只支持内置命令，不执行外部命令
 	return cmdResult{
-		text: fmt.Sprintf("未知命令 %q（用 help 查看可用命令）", name),
+		text: fmt.Sprintf("unknown command %q (use help to list commands)", name),
 		code: 127,
 	}
 }
@@ -254,7 +249,7 @@ func safeBuiltin(name string, h builtinFunc, args []string) (out string, code in
 	code = 1
 	defer func() {
 		if r := recover(); r != nil {
-			out = fmt.Sprintf("%s: 参数错误或内部异常 (%v)，用 help 查看用法", name, r)
+			out = fmt.Sprintf("%s: bad arguments or internal error (%v); use help for usage", name, r)
 			code = 1
 		}
 	}()

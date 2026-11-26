@@ -31,5 +31,4 @@ func defaultFrameTime() time.Duration { return 15 * time.Millisecond }
 
 func defaultDrawInterval() time.Duration { return 25 * time.Millisecond }
 
-// ffmpegHWArgs Termux 上硬解不可用，保持软解
 func ffmpegHWArgs() []string { return nil }

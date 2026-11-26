@@ -31,5 +31,4 @@ func defaultFrameTime() time.Duration { return 8 * time.Millisecond }
 
 func defaultDrawInterval() time.Duration { return 16 * time.Millisecond }
 
-// ffmpegHWArgs 让桌面 ffmpeg 优先用显卡硬解，失败会自动回退软解
 func ffmpegHWArgs() []string { return []string{"-hwaccel", "auto"} }

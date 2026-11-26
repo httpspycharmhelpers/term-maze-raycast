@@ -13,12 +13,8 @@ import (
 	"time"
 )
 
-// ---- RAMAP 存档格式 ----
-// 魔数 "RAMAP"(5) + 版本(1) + 种子 int64(8) + 宽 int32(4) + 高 int32(4) + 楼层 int32(4)
-// + 玩家 x/y/角/俯仰/视高 float64(8*5) + 门数量 int32(4)
-// + 门 x,y,open(8*n) + grid w*h 字节
-// 版本 1 = 早期格式（22 字节头 + grid），版本 2 = 完整游戏数据（头 + grid），
-// 版本 4 = 完整游戏数据 + grid 后的 TLV 扩展块（玩家进度/探索/媒体等）。
+// ---- RAMAP saveformat ----
+// + door x,y,open(8*n) + grid w*h byte
 
 const rmapMagic = "RAMAP"
 const rmapVersion = 0x04
@@ -106,7 +102,6 @@ func restoreMedia(data []byte) {
 	}
 }
 
-// saveBodySize 完整头（含门区）之后接 grid；每扇门 9 字节：x,y(4+4) + open(1)
 func saveHeaderSize(doorCount int) int {
 	return 70 + 9*doorCount
 }
@@ -119,11 +114,10 @@ func readFloat64(b []byte, off int) float64 {
 	return math.Float64frombits(binary.LittleEndian.Uint64(b[off:]))
 }
 
-// savePath 把用户给的存档名解析为 ~/ 目录下的绝对路径（只允许访问 Home）
 func savePath(name string) (string, error) {
 	home := os.Getenv("HOME")
 	if home == "" {
-		return "", fmt.Errorf("无法确定 HOME 目录")
+		return "", fmt.Errorf("HOME directory not found")
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -131,7 +125,7 @@ func savePath(name string) (string, error) {
 	}
 	name = strings.ReplaceAll(name, "\\", "/")
 	if strings.Contains(name, "/") || strings.Contains(name, "..") {
-		return "", fmt.Errorf("存档名不能包含路径或 ..，只能保存在 ~/ 目录")
+		return "", fmt.Errorf("save name must not contain a path or ..; only ~/ is allowed")
 	}
 	if !strings.HasSuffix(name, ".rmap") {
 		name += ".rmap"
@@ -203,9 +197,9 @@ func cmdSave(args []string) (string, int) {
 		buf = appendChunk(buf, chunkMedia, media)
 	}
 	if err := os.WriteFile(p, buf, 0644); err != nil {
-		return "保存失败: " + err.Error(), 1
+		return "Save failed: " + err.Error(), 1
 	}
-	return fmt.Sprintf("已保存 %s (%.2f MB, RAMAP %dx%d 楼层%d 种子%d 门%d 碎片%d/%d)",
+	return fmt.Sprintf("Saved %s (%.2f MB, RAMAP %dx%d floor%d seed%d doors%d shards%d/%d)",
 		p, float64(len(buf))/1024/1024, gameMap.width, gameMap.height, currentFloor, gameMap.seed, len(doors), shardProgress(), shardCount), 0
 }
 
@@ -219,7 +213,7 @@ func cmdLoad(args []string) (string, int) {
 
 func cmdRename(args []string) (string, int) {
 	if len(args) < 2 {
-		return "用法: rename <旧存档名> <新存档名>", 1
+		return "Usage: rename <old save> <new save>", 1
 	}
 	oldPath, err := savePath(args[0])
 	if err != nil {
@@ -230,25 +224,24 @@ func cmdRename(args []string) (string, int) {
 		return err.Error(), 1
 	}
 	if oldPath == newPath {
-		return "新旧存档名相同", 1
+		return "Old and new save names are identical", 1
 	}
 	if _, err := os.Stat(oldPath); err != nil {
-		return "存档不存在: " + args[0], 1
+		return "Save not found: " + args[0], 1
 	}
 	if _, err := os.Stat(newPath); err == nil {
-		return "目标存档已存在: " + args[1], 1
+		return "Target save already exists: " + args[1], 1
 	}
 	if err := os.Rename(oldPath, newPath); err != nil {
-		return "重命名失败: " + err.Error(), 1
+		return "Rename failed: " + err.Error(), 1
 	}
-	return fmt.Sprintf("已重命名为 %s", filepath.Base(newPath)), 0
+	return fmt.Sprintf("Renamed to %s", filepath.Base(newPath)), 0
 }
 
-// resolveStartupSavePath 解析 -s/--save 的启动存档路径（支持 ~/ 与省略 .rmap）
 func resolveStartupSavePath(arg string) (string, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
-		return "", fmt.Errorf("-s 需要一个存档路径")
+		return "", fmt.Errorf("-s needs a save path")
 	}
 	home := os.Getenv("HOME")
 	if strings.HasPrefix(arg, "~/") {
@@ -263,7 +256,7 @@ func resolveStartupSavePath(arg string) (string, error) {
 				return arg + ".rmap", nil
 			}
 		}
-		return "", fmt.Errorf("存档不存在: %s", arg)
+		return "", fmt.Errorf("save not found: %s", arg)
 	}
 	cands := []string{arg}
 	if !strings.HasSuffix(arg, ".rmap") {
@@ -281,16 +274,16 @@ func resolveStartupSavePath(arg string) (string, error) {
 			return abs, nil
 		}
 	}
-	return "", fmt.Errorf("存档不存在: %s", arg)
+	return "", fmt.Errorf("save not found: %s", arg)
 }
 
 func loadSaveFromPath(p string) (string, int) {
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return fmt.Sprintf("无法读取 %s", p), 1
+		return fmt.Sprintf("Cannot read %s", p), 1
 	}
 	if len(data) < 22 || string(data[:5]) != rmapMagic {
-		return fmt.Sprintf("%s 不是有效存档（缺少 RAMAP 头）", filepath.Base(p)), 1
+		return fmt.Sprintf("%s is not a valid save (missing RAMAP header)", filepath.Base(p)), 1
 	}
 	ver := data[5]
 	m := &Map{}
@@ -298,7 +291,7 @@ func loadSaveFromPath(p string) (string, int) {
 	m.width = int(binary.LittleEndian.Uint32(data[14:18]))
 	m.height = int(binary.LittleEndian.Uint32(data[18:22]))
 	if m.width < 7 || m.height < 7 || m.width > 20000 || m.height > 20000 {
-		return "存档尺寸异常，拒绝载入", 1
+		return "Invalid save dimensions; refused to load", 1
 	}
 	want := m.width * m.height
 	var loadedDoors []Door
@@ -310,10 +303,10 @@ func loadSaveFromPath(p string) (string, int) {
 		doorCount := int(binary.LittleEndian.Uint32(data[66:70]))
 		hs := saveHeaderSize(doorCount)
 		if hs+want > len(data) {
-			return fmt.Sprintf("存档数据不完整（预期至少 %d 字节，实际 %d）", hs+want, len(data)), 1
+			return fmt.Sprintf("Incomplete save (expected at least %d bytes, got %d)", hs+want, len(data)), 1
 		}
 		if ver == 0x02 && hs+want != len(data) {
-			return fmt.Sprintf("存档数据不完整（预期 %d 字节，实际 %d）", hs+want, len(data)), 1
+			return fmt.Sprintf("Incomplete save (expected %d bytes, got %d)", hs+want, len(data)), 1
 		}
 		loadedFloor = int(binary.LittleEndian.Uint32(data[22:26]))
 		loadedDoors = make([]Door, 0, doorCount)
@@ -388,14 +381,14 @@ func loadSaveFromPath(p string) (string, int) {
 		}
 	case 0x01:
 		if 22+want != len(data) {
-			return fmt.Sprintf("存档数据不完整（预期 %d 字节，实际 %d）", 22+want, len(data)), 1
+			return fmt.Sprintf("Incomplete save (expected %d bytes, got %d)", 22+want, len(data)), 1
 		}
 		m.grid = append([]byte{}, data[22:]...)
 		player.x = 1.5
 		player.y = 1.5
 		m.fillEggs(rand.New(rand.NewSource(m.seed)))
 	default:
-		return "存档版本不支持", 1
+		return "Unsupported save version", 1
 	}
 	m.stairX, m.stairY = -1, -1
 	for i, c := range m.grid {
@@ -416,9 +409,9 @@ func loadSaveFromPath(p string) (string, int) {
 	currentFloor = loadedFloor
 	openMode = false
 	doorBlock = nil
-	fmtStr := "已载入 %s (%dx%d 楼层%d, 种子 %d)"
+	fmtStr := "Loaded %s (%dx%d floor%d, seed %d)"
 	if m.width == 200 {
-		fmtStr = "已载入 %s (平地 %dx%d)"
+		fmtStr = "Loaded %s (flat %dx%d)"
 	}
 	return fmt.Sprintf(fmtStr, filepath.Base(p), m.width, m.height, currentFloor, m.seed), 0
 }
@@ -429,12 +422,12 @@ func joinArgs(args []string) string {
 
 func cmdFile(args []string) (string, int) {
 	if len(args) < 1 {
-		return "用法: file <路径>", 1
+		return "Usage: file <path>", 1
 	}
 	p := strings.Join(args, " ")
 	f, err := os.Open(p)
 	if err != nil {
-		return "文件不存在: " + p, 1
+		return "File not found: " + p, 1
 	}
 	defer f.Close()
 	head := make([]byte, 22)
@@ -443,12 +436,12 @@ func cmdFile(args []string) (string, int) {
 		if n >= 22 {
 			w := binary.LittleEndian.Uint32(head[14:18])
 			h := binary.LittleEndian.Uint32(head[18:22])
-			return fmt.Sprintf("本游戏存档 (RAMAP)：%dx%d", w, h), 0
+			return fmt.Sprintf("Game save (RAMAP): %dx%d", w, h), 0
 		}
-		return "本游戏存档 (RAMAP)", 0
+		return "Game save (RAMAP)", 0
 	}
 	if n >= 4 && head[0] == 0x7f && string(head[1:4]) == "ELF" {
-		return "ELF 可执行文件（不是游戏存档）", 0
+		return "ELF executable (not a game save)", 0
 	}
-	return "未知文件（不是本游戏存档）", 0
+	return "Unknown file (not a game save)", 0
 }

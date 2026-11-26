@@ -13,9 +13,9 @@ type Map struct {
 	height     int
 	grid       []byte
 	seed       int64
-	egg        []int  // 彩蛋墙：0=普通墙，1+ = eggPatterns 索引
-	eggClaimed []byte // 彩蛋墙是否已搜过
-	explored   []byte // 已探索格子（小地图战争迷雾）
+	egg        []int
+	eggClaimed []byte
+	explored   []byte
 
 	stairX int
 	stairY int
@@ -24,15 +24,11 @@ type Map struct {
 	startY int
 }
 
-// eggPoolSize 彩蛋图案池大小；每面彩蛋墙从池中随机取一个图案。
-// 池化后大图不再为每格单独生成图案：1501² 的蛋墙图案内存从 ~25MB 降到 ~256KB。
 const eggPoolSize = 1024
 
-// fillEggs 约 9% 的墙格随机变成对称像素画彩蛋墙。
-// 图案池按 CPU 核数并行生成（每个槽位用派生种子，结果与核数无关、随迷宫种子可复现）。
 func (m *Map) fillEggs(rng *rand.Rand) {
 	m.egg = make([]int, len(m.grid))
-	pool := make([][8][8]rune, eggPoolSize+1) // 0 号为占位，蛋墙索引从 1 开始
+	pool := make([][8][8]rune, eggPoolSize+1)
 	workers := runtime.NumCPU()
 	if workers > eggPoolSize {
 		workers = eggPoolSize
@@ -70,9 +66,6 @@ func (m *Map) fillEggs(rng *rand.Rand) {
 	}
 }
 
-// regen 生成一个自洽的完美迷宫（递归回溯），保证所有通路互相连通、
-// 绝不出现被墙封死的死路或孤岛。之后再随机拆墙（braiding）打通多份回环，
-// 让玩家随便逛都不会被困。尺寸自动归一为奇数。
 func (m *Map) regen(size int) {
 	m.regenSeed(size, time.Now().UnixNano())
 }
@@ -99,12 +92,8 @@ func (m *Map) regenSeed(size int, seed int64) {
 		grid[i] = '#'
 	}
 
-	// 递归回溯（迭代实现）：按 CPU 核数把房间列切成若干竖条，多核并行挖通道，
-	// 再在条带边界随机开门把各条带连起来。每个条带内部用派生种子，
-	// 结果与核数无关、随迷宫种子可复现。
 	workers := maxWorkers()
 	if w*h < 600*600 {
-		// 小图并行收益抵不过调度开销，直接串行
 		workers = 1
 	}
 	roomsX := (w - 1) / 2
@@ -134,7 +123,6 @@ func (m *Map) regenSeed(size int, seed int64) {
 	wg.Wait()
 
 	rng := rand.New(rand.NewSource(m.seed))
-	// 条带边界：每个边界列按概率开门，并强制一扇保证连通
 	for k := 1; k < workers; k++ {
 		rx := k * per
 		if rx >= roomsX {
@@ -149,9 +137,6 @@ func (m *Map) regenSeed(size int, seed int64) {
 		}
 	}
 
-	// braiding：随机拆掉约 1/16 的内部墙，形成大量回环，消除长死胡同。
-	// 只拆「四邻中至少有一格空地」的墙 → 新空格必定并入现有通路，
-	// 绝不会拆出四围皆墙的孤立空格（不封死道路）。
 	attempts := w * h / 16
 	for i := 0; i < attempts; i++ {
 		x := rng.Intn(w-4) + 2
@@ -169,19 +154,14 @@ func (m *Map) regenSeed(size int, seed int64) {
 
 	m.grid = grid
 	m.startX, m.startY = 1, 1
-	// 开局通道：确定性地挖开出生点北、东两侧，
-	// 让玩家每次开局都能立刻前进/右移，不会顶着墙面抱怨“动不了”
 	grid[m.startY*m.width+(m.startX+1)] = ' '
 	grid[(m.startY+1)*m.width+m.startX] = ' '
-	// 约 9% 墙格随机变成彩蛋花纹墙（推测用 rng 保证与迷宫同源、可复现）
 	m.fillEggs(rng)
 	m.explored = make([]byte, len(grid))
 	m.eggClaimed = make([]byte, len(grid))
 	m.placeStair(rng)
 }
 
-// placeStair 在远离出生点的通路上放一个可走的楼梯格 S。
-// 视觉上渲染成斜切半墙（倒三棱柱），踩上去换层。
 func (m *Map) placeStair(rng *rand.Rand) {
 	m.stairX, m.stairY = -1, -1
 	best, bestDist := -1, -1
@@ -215,7 +195,6 @@ func (m *Map) placeStair(rng *rand.Rand) {
 	m.grid[best] = 'S'
 }
 
-// carveRooms 在一个竖条的房间范围 [rx0,rx1) 内做递归回溯挖通道
 func carveRooms(grid []byte, w, h, rx0, rx1 int, rng *rand.Rand) {
 	x0, x1 := 1+2*rx0, 1+2*(rx1-1)
 	start := 1*w + x0
@@ -254,7 +233,6 @@ func (m *Map) isWall(x, y int) bool {
 	return m.grid[y*m.width+x] == '#'
 }
 
-// makeFlat 生成 n×n 的开放平地（四周一圈墙），用于 space 命令
 func (m *Map) makeFlat(n int) {
 	w, h := n, n
 	grid := make([]byte, w*h)

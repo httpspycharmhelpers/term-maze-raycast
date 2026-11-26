@@ -22,7 +22,6 @@ var screen Screen
 var statusMsg string
 var statusUntil int64
 
-// 渲染缓冲跨帧复用，避免每帧分配，提升性能
 var colStart, colEnd []int
 var colWallX []float64
 var colEgg []int
@@ -48,8 +47,6 @@ func setStatus(s string) {
 }
 
 func main() {
-	// 保存进入 raw 模式前的终端设置（回显、行模式），退出时必须还原，
-	// 否则退出后终端不回显输入（练过 keyboard 库后没有正确恢复 termios）
 	stdinFD := int(os.Stdin.Fd())
 	origTermios, _ := unix.IoctlGetTermios(stdinFD, unix.TCGETS)
 	restoreTermios := func() {
@@ -59,13 +56,12 @@ func main() {
 	}
 	defer restoreTermios()
 
-	// Ctrl-C 兜底：进程被信号杀掉时 defer 不执行，必须在此恢复终端
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)
 	go func() {
 		<-sig
 		restoreTermios()
-		fmt.Println("\r\n已按 Ctrl-C 退出")
+		fmt.Println("\r\nExited with Ctrl-C")
 		os.Exit(0)
 	}()
 
@@ -89,7 +85,7 @@ func main() {
 		t0 := time.Now()
 		gameMap.regen(size)
 		genMs := time.Since(t0).Milliseconds()
-		status = fmt.Sprintf("[%s/%d核] 迷宫 %dx%d 生成 %dms  按键:2前 8后 4/6平移 1/3转向 5/0视高 7/9俯仰 +/-视野 %% 小地图 q退出", platformName(), maxWorkers(), gameMap.width, gameMap.height, genMs)
+		status = fmt.Sprintf("[%s/%d cores] Maze %dx%d generated in %dms  Keys: 2 fwd 8 back 4/6 strafe 1/3 turn 5/0 height 7/9 pitch +/- FOV %% minimap q quit", platformName(), maxWorkers(), gameMap.width, gameMap.height, genMs)
 	}
 
 	settings.init()
@@ -126,8 +122,6 @@ func main() {
 
 		now := time.Now()
 
-		// 终端尺寸只每 100ms 采样一次并保持到变化稳定，避免瞬间抖动/弹出软键盘
-		// 导致尺寸来回跳，从而引起画面跳动
 		if now.Sub(lastTermCheck) >= 100*time.Millisecond {
 			lastTermCheck = now
 			if cw, ch := termSize(); cw > 0 && ch > 0 {
@@ -139,13 +133,11 @@ func main() {
 					if screen.height < 10 {
 						screen.height = 10
 					}
-					setStatus(fmt.Sprintf("终端已缩放: %dx%d", screen.width, screen.height))
+					setStatus(fmt.Sprintf("Terminal resized: %dx%d", screen.width, screen.height))
 				}
 			}
 		}
 
-		// 时间增量驱动的连续移动：帧间隔变化不影响手感，
-		// 按住移动/转向键即平滑连续运动，不依赖终端按键自动重复
 		dt := now.Sub(lastFrame).Seconds()
 		if dt > 0.05 {
 			dt = 0.05
@@ -155,15 +147,11 @@ func main() {
 			updatePlayer(dt)
 		}
 
-		// 增量绘屏 + 重绘节流：画面无变化时不写任何字节；有变化也最多 ~40fps
-		// 命令面板滑入/滑出动画期间不节流，保证收放平滑
 		if menu.mode != menuOff || ui.active || ui.closing || time.Since(lastDraw) >= settings.drawInterval {
 			render()
 			lastDraw = time.Now()
 		}
 
-		// 固定帧节拍：一帧超时则不睡（追赶），否则睡到 ~66fps，
-		// 帧间隔恒定 → 平滑无卡顿，也避免高帧率全屏重绘导致的抖动
 		if sleep := settings.frameTime - time.Since(now); sleep > 0 {
 			time.Sleep(sleep)
 		}
@@ -429,7 +417,6 @@ func render() {
 		return
 	}
 
-	// 只重写发生变化的行，终端不被整屏刷新淹没
 	for y := 0; y < h; y++ {
 		if !rowDirty[y] {
 			continue
@@ -444,7 +431,6 @@ func render() {
 			c := rc[x]
 			switch {
 			case c != 0 && c != cur:
-				// 开始/切换真彩背景
 				frameBuf = append(frameBuf, "\x1b[48;2;"...)
 				frameBuf = append(frameBuf, strconv.Itoa(int(c>>16))...)
 				frameBuf = append(frameBuf, ';')
@@ -475,8 +461,6 @@ func appendRune(buf []byte, r rune) []byte {
 	return append(buf, string(r)...)
 }
 
-// drawMinimap 在屏幕左上角占 1/4 绘制玩家周围区域的小地图：
-// 四周用 | 围边，# 表示墙壁，P 表示玩家，空格表示空地
 func drawMinimap(w, h int) {
 	rw, rh := w/2, h/2
 	if rw < 8 || rh < 8 {
@@ -508,7 +492,6 @@ func drawMinimap(w, h int) {
 				continue
 			}
 			if _, _, im := imgLinkAt(mapx, mapy); im != nil {
-				// 贴了图片或视频（无论是否在播放）的墙面一律显示 I
 				rows[y][x] = 'I'
 				continue
 			}

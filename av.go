@@ -12,19 +12,17 @@ import (
 	"time"
 )
 
-// ffmpeg 集成：mp4 用 ffmpeg 自身探测元数据并抽帧，音频交给系统播放器。
-// Linux 安装：apt install ffmpeg（Fedora: dnf install ffmpeg；Arch: pacman -S ffmpeg）
+// Linux install：apt install ffmpeg（Fedora: dnf install ffmpeg；Arch: pacman -S ffmpeg）
 
 const maxVideoFrames = 6000
 
 var videoRamp = []rune(" .·:;!%#@")
 
-// findFF 返回 ffmpeg 路径（ffplay 可选，仅用于音频播放）
 func findFF() (ffmpeg, ffplay string, err error) {
 	ffmpeg, _ = exec.LookPath("ffmpeg")
 	ffplay, _ = exec.LookPath("ffplay")
 	if ffmpeg == "" {
-		return "", "", fmt.Errorf("需要 ffmpeg（Debian/Ubuntu: sudo apt install ffmpeg；Fedora: sudo dnf install ffmpeg；Arch: sudo pacman -S ffmpeg）")
+		return "", "", fmt.Errorf("ffmpeg is required (Debian/Ubuntu: sudo apt install ffmpeg; Fedora: sudo dnf install ffmpeg; Arch: sudo pacman -S ffmpeg)")
 	}
 	return ffmpeg, ffplay, nil
 }
@@ -35,7 +33,6 @@ type ffStreamInfo struct {
 	HasAudioStream bool
 }
 
-// probeVideo 用 ffmpeg -i 的 stderr 解析分辨率、帧率与音轨（不再依赖 ffprobe）
 func probeVideo(ffmpeg, path string) (info ffStreamInfo, err error) {
 	out, _ := exec.Command(ffmpeg, "-hide_banner", "-i", path).CombinedOutput()
 	text := string(out)
@@ -61,12 +58,11 @@ func probeVideo(ffmpeg, path string) (info ffStreamInfo, err error) {
 		}
 	}
 	if info.Width <= 0 || info.Height <= 0 {
-		return info, fmt.Errorf("没有找到视频流（ffmpeg 是否已安装？）")
+		return info, fmt.Errorf("no video stream found (is ffmpeg installed?)")
 	}
 	return info, nil
 }
 
-// mp4ToFrames 用 ffmpeg 把 mp4 抽成 10fps 的 ASCII 真彩帧（W 列、按 2:1 换算行数）
 func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err error) {
 	ffmpeg, _, err := findFF()
 	if err != nil {
@@ -99,7 +95,7 @@ func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err e
 
 	tmp, err := os.CreateTemp("", "mazevideo*.raw")
 	if err != nil {
-		return nil, 0, false, fmt.Errorf("无法创建临时文件: %v", err)
+		return nil, 0, false, fmt.Errorf("cannot create temp file: %v", err)
 	}
 	tmpName := tmp.Name()
 	tmp.Close()
@@ -110,7 +106,6 @@ func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err e
 		"-vf", fmt.Sprintf("fps=%d,scale=%d:%d:flags=bicubic", fps, W, H),
 		"-pix_fmt", "rgb24", "-f", "rawvideo", tmpName)
 	if e := exec.Command(ffmpeg, args...).Run(); e != nil {
-		// GPU 硬解不可用时（老显卡/驱动缺失）自动回退到软解
 		if len(ffmpegHWArgs()) > 0 {
 			args = append([]string{"-v", "error", "-y"}, "-i", path, "-an",
 				"-vf", fmt.Sprintf("fps=%d,scale=%d:%d:flags=bicubic", fps, W, H),
@@ -118,7 +113,7 @@ func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err e
 			e = exec.Command(ffmpeg, args...).Run()
 		}
 		if e != nil {
-			return nil, 0, false, fmt.Errorf("ffmpeg 抽帧失败: %v", e)
+			return nil, 0, false, fmt.Errorf("ffmpeg frame extraction failed: %v", e)
 		}
 	}
 
@@ -128,7 +123,7 @@ func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err e
 	}
 	cell := W * H * 3
 	if cell == 0 || len(raw) < cell {
-		return nil, 0, false, fmt.Errorf("没有抽到有效帧")
+		return nil, 0, false, fmt.Errorf("no valid frames extracted")
 	}
 	n := len(raw) / cell
 	if n > maxVideoFrames {
@@ -155,7 +150,6 @@ func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err e
 					}
 					line[c] = videoRamp[idx]
 					if R == 0 && G == 0 && B == 0 {
-						// 纯黑保留 0 → 用墙体默认色，少刷一条色码
 						colRow[c] = 0
 					} else {
 						colRow[c] = uint32(R)<<16 | uint32(G)<<8 | uint32(B)
@@ -172,7 +166,6 @@ func mp4ToFrames(path string) (frames []WallImage, fps int, hasAudio bool, err e
 	return frames, fps, hasAudio, nil
 }
 
-// startAudio 后台播放音轨；按可用工具依次尝试，返回子进程与所用播放器名
 func startAudio(path string) (*exec.Cmd, string) {
 	for _, argv := range audioPlayers() {
 		if _, err := exec.LookPath(argv[0]); err != nil {
@@ -202,7 +195,6 @@ func stopAudio(c *exec.Cmd) {
 	}
 }
 
-// avPath 供 ffmpeg/ffplay 用统一解析后的绝对路径
 func avPath(p string) string {
 	if full, err := sanitizeArtPath(p); err == nil {
 		return full

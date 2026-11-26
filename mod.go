@@ -33,7 +33,7 @@ var modCeilingChar rune
 func modsRoot() (string, error) {
 	home := os.Getenv("HOME")
 	if home == "" {
-		return "", fmt.Errorf("无法确定 HOME 目录")
+		return "", fmt.Errorf("HOME directory not found")
 	}
 	p := filepath.Join(home, modsDirName)
 	if err := os.MkdirAll(p, 0o755); err != nil {
@@ -49,7 +49,7 @@ func modDir(id string) (string, error) {
 	}
 	id = filepath.Base(strings.TrimSpace(id))
 	if id == "." || id == ".." || id == "" {
-		return "", fmt.Errorf("无效的模组 ID")
+		return "", fmt.Errorf("invalid mod ID")
 	}
 	return filepath.Join(root, id), nil
 }
@@ -90,7 +90,7 @@ func loadModInfo(id string) (ModInfo, error) {
 	}
 	st, err := os.Stat(dir)
 	if err != nil || !st.IsDir() {
-		return ModInfo{}, fmt.Errorf("没有模组 %s", id)
+		return ModInfo{}, fmt.Errorf("no mod named %s", id)
 	}
 	_, body := readModFile(dir, "manifest", "manifest.txt", "manifest.json")
 	mf := parseKeyValues(body)
@@ -229,12 +229,12 @@ func modWarn(m ModInfo) string {
 
 func cmdMod(args []string) (string, int) {
 	if len(args) == 0 {
-		return "用法: mod list | info <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | build <id> [--yes]", 1
+		return "Usage: mod list | info <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | build <id> [--yes]", 1
 	}
 	switch args[0] {
 	case "list":
 		if len(installedMods) == 0 {
-			return "没有已安装的模组", 0
+			return "No mods installed", 0
 		}
 		var out []string
 		for _, m := range installedMods {
@@ -260,7 +260,7 @@ func cmdMod(args []string) (string, int) {
 		return strings.Join(out, "\n"), 0
 	case "info":
 		if len(args) < 2 {
-			return "用法: mod info <id>", 1
+			return "Usage: mod info <id>", 1
 		}
 		m, err := loadModInfo(args[1])
 		if err != nil {
@@ -275,12 +275,12 @@ func cmdMod(args []string) (string, int) {
 			m.ID, blankDash(m.Name), blankDash(m.Version), blankDash(m.Author), blankDash(m.Depends), keys), 0
 	case "install":
 		if len(args) < 2 {
-			return "用法: mod install <file.zip>", 1
+			return "Usage: mod install <file.zip>", 1
 		}
 		return modInstall(args[1])
 	case "enable", "disable":
 		if len(args) < 2 {
-			return "用法: mod " + args[0] + " <id>", 1
+			return "Usage: mod " + args[0] + " <id>", 1
 		}
 		id := args[1]
 		if _, err := loadModInfo(id); err != nil {
@@ -296,21 +296,21 @@ func cmdMod(args []string) (string, int) {
 		return args[0] + " " + id, 0
 	case "remove":
 		if len(args) < 2 {
-			return "用法: mod remove <id>", 1
+			return "Usage: mod remove <id>", 1
 		}
 		dir, err := modDir(args[1])
 		if err != nil {
 			return err.Error(), 1
 		}
 		if err := os.RemoveAll(dir); err != nil {
-			return "删除失败: " + err.Error(), 1
+			return "Remove failed: " + err.Error(), 1
 		}
 		scanMods()
 		saveEnabledMods()
-		return "已删除 " + args[1], 0
+		return "Removed " + args[1], 0
 	case "use":
 		if len(args) < 2 {
-			return "用法: mod use <id>", 1
+			return "Usage: mod use <id>", 1
 		}
 		m, err := loadModInfo(args[1])
 		if err != nil {
@@ -318,12 +318,12 @@ func cmdMod(args []string) (string, int) {
 		}
 		p := modResourcePath(m, "save")
 		if p == "" {
-			return "模组没有 init.r save= 指向的存档", 1
+			return "Mod has no init.r save= path", 1
 		}
 		return loadSaveFromPath(p)
 	case "build":
 		if len(args) < 2 {
-			return "用法: mod build <id> [--yes]", 1
+			return "Usage: mod build <id> [--yes]", 1
 		}
 		m, err := loadModInfo(args[1])
 		if err != nil {
@@ -331,7 +331,7 @@ func cmdMod(args []string) (string, int) {
 		}
 		cmd, ok := m.Init["build"]
 		if !ok || cmd == "" {
-			return "模组没有 init.r build= 构建命令", 1
+			return "Mod has no init.r build= command", 1
 		}
 		warn := modWarn(m)
 		confirmed := false
@@ -341,18 +341,18 @@ func cmdMod(args []string) (string, int) {
 			}
 		}
 		if !confirmed {
-			return warn + "\n确认后执行: mod build " + m.ID + " --yes", 1
+			return warn + "\nTo run: mod build " + m.ID + " --yes", 1
 		}
 		dir, _ := modDir(m.ID)
 		c := exec.Command("sh", "-c", cmd)
 		c.Dir = dir
 		out, err := c.CombinedOutput()
 		if err != nil {
-			return "构建失败: " + err.Error() + "\n" + string(out), 1
+			return "Build failed: " + err.Error() + "\n" + string(out), 1
 		}
-		return "构建完成\n" + string(out), 0
+		return "Build complete\n" + string(out), 0
 	}
-	return "未知 mod 子命令", 1
+	return "Unknown mod subcommand", 1
 }
 
 func blankDash(s string) string {
@@ -369,7 +369,7 @@ func modInstall(path string) (string, int) {
 	}
 	zr, err := zip.OpenReader(path)
 	if err != nil {
-		return "无法打开模组 zip: " + err.Error(), 1
+		return "Cannot open mod zip: " + err.Error(), 1
 	}
 	defer zr.Close()
 
@@ -381,52 +381,52 @@ func modInstall(path string) (string, int) {
 		return r
 	}, id)
 	if id == "" {
-		return "无效的模组文件名", 1
+		return "Invalid mod filename", 1
 	}
 	dir := filepath.Join(root, id)
 	if _, err := os.Stat(dir); err == nil {
-		return "模组已存在: " + id, 1
+		return "Mod already exists: " + id, 1
 	}
 	total := int64(0)
 	for _, f := range zr.File {
 		name := filepath.Clean(strings.ReplaceAll(f.Name, "\\", "/"))
 		if filepath.IsAbs(name) || strings.HasPrefix(name, "..") {
-			return "模组包含非法路径，拒绝安装: " + f.Name, 1
+			return "Mod contains illegal path, refused: " + f.Name, 1
 		}
 		total += int64(f.UncompressedSize64)
 		if total > 128<<20 {
-			return "模组超过 128MB，拒绝安装", 1
+			return "Mod larger than 128MB, refused", 1
 		}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "创建模组目录失败: " + err.Error(), 1
+		return "Cannot create mod directory: " + err.Error(), 1
 	}
 	for _, f := range zr.File {
 		name := filepath.Clean(strings.ReplaceAll(f.Name, "\\", "/"))
 		target := filepath.Join(dir, name)
 		if f.FileInfo().IsDir() {
 			if err := os.MkdirAll(target, 0o755); err != nil {
-				return "解压失败: " + err.Error(), 1
+				return "Extract failed: " + err.Error(), 1
 			}
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return "解压失败: " + err.Error(), 1
+			return "Extract failed: " + err.Error(), 1
 		}
 		rc, err := f.Open()
 		if err != nil {
-			return "解压失败: " + err.Error(), 1
+			return "Extract failed: " + err.Error(), 1
 		}
 		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 		if err != nil {
 			rc.Close()
-			return "解压失败: " + err.Error(), 1
+			return "Extract failed: " + err.Error(), 1
 		}
 		_, err = io.Copy(out, rc)
 		rc.Close()
 		out.Close()
 		if err != nil {
-			return "解压失败: " + err.Error(), 1
+			return "Extract failed: " + err.Error(), 1
 		}
 	}
 	scanMods()
@@ -439,7 +439,7 @@ func modInstall(path string) (string, int) {
 	applyMods()
 	m, err := loadModInfo(id)
 	if err != nil {
-		return "已安装 " + id + "，但缺少 manifest（UI 将显示空白）", 0
+		return "Installed " + id + " but manifest is missing (UI will show blanks)", 0
 	}
-	return "已安装 " + id + "，manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m), 0
+	return "Installed " + id + ", manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m), 0
 }

@@ -1,117 +1,133 @@
 # term-maze-raycast
 
-Go 版 raycast 风格 3D 迷宫：融合
+A Go raycast-style ASCII maze game, combining:
 
-- [raycast-game](https://github.com/httpspycharmhelpers/raycast-game) — 画面与操作：墙壁 / 天花板 / 地板 / 俯仰 / 视高 / 视野的 DDA 光线投射渲染，按键布局完全一致
-- [term-maze-3d](https://github.com/Yadav106/termi-maze-3d) — 迷宫玩法：随机迷宫、自由探索
+- [raycast-game](https://github.com/httpspycharmhelpers/raycast-game) — DDA raycasting for walls, ceiling, floor, pitch, camera height and FOV, with the same key layout
+- [term-maze-3d](https://github.com/Yadav106/termi-maze-3d) — random maze and free exploration gameplay
 
-Go 实现，零第三方图像库，仅依赖 `eiannone/keyboard`（按键）与 `x/sys/unix`（终端尺寸）。同一份源码提供**两套构建**：
+Pure Go implementation: no third-party image library. The only dependencies are `eiannone/keyboard` and `x/sys/unix`. One source tree provides **two builds**:
 
-| 构建 | 目标 | 音频 | 画面节拍 | 生成并行 | 视频解码 |
+| Build | Target | Audio | Frame pacing | Generation | Video decode |
 | --- | --- | --- | --- | --- | --- |
-| 默认（Linux） | 桌面 Linux | 优先 `ffplay` | 60fps | 最多 16 核 | ffmpeg，优先 `-hwaccel auto` 显卡硬解 |
-| `-tags termux` | Termux（Android） | 优先 `termux-media-player` | 40fps | 最多 4 核 | ffmpeg 软解 |
+| default (Linux) | Desktop Linux | `ffplay` first | 60fps | up to 16 cores | ffmpeg, `-hwaccel auto` with software fallback |
+| `-tags termux` | Termux (Android) | `termux-media-player` first | 40fps | up to 4 cores | ffmpeg software decode |
 
-两者都只要求 `ffmpeg`（仅 mp4 需要），图片/GIF 用 Go 标准库。
+Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard library.
 
-## 画面
+## Rendering
 
-- 墙壁使用 DDA 光线投射 + 边缘描边：竖直边 `|`、水平边 `_`（俯仰时 `/` `\`）、转角 `·`
-- 天花板留空，地板用 `.` 填充，地平线随俯仰 / 视高偏移
-- 画面自适应终端尺寸：终端缩小或放大，游戏画面跟着缩放，不会出现乱码
+- DDA raycasting with edge outlines: vertical `|`, horizontal `_` (`\` `/` when looking up/down), corners `·`
+- Distance-based floor ramp (`,` `.` `:` `-`) gives a cheap 2.5D ground plane
+- Ceiling is empty by default; a mod can supply a ceiling glyph
+- Stairs are rendered as a sloped half-wall (an inverted triangular prism) but are walkable: stepping on one teleports to the next floor
+- Auto-scales to terminal size; no mojibake when the terminal is resized
 
-## 迷宫
+## Maze and progression
 
-- 巨型随机迷宫，默认 1000×1000，递归回溯生成，**所有通路互相连通**，绝不封死道路、没有孤岛
-- 生成后再随机拆墙（braiding）打通大量回环，随便逛都不会被堵住
-- 无出口、无胜利画面，纯自由探索；玩家出生点固定在迷宫左上角
+- Huge random maze, default 1001×1001, recursive backtracking; all paths are connected, no sealed-off areas
+- Braiding removes extra walls to create loops
+- One shard per floor, 10 floors total. Face an egg wall and press `E`: each wall has a 3% chance to drop that floor's shard, and can only be searched once. Collect all 10 to complete the main quest
+- The explored area is remembered with fog-of-war and saved in RAMAP
+- Player spawns in the top-left corner; the start tile always has two open neighbors
 
-## 性能
+## Performance
 
-- 生成提速：一次开传奇数格棋盘空间，命中率恒定，大尺寸迷宫数百毫秒内完成
-- 渲染提速：列缓冲 / 行缓冲 / 帧缓冲跨帧复用，零每帧分配；光线给 512 步上限防长走廊卡顿
-- 生成提速：彩蛋墙改为 1024 张图案池（图案由种子派生、随种子可重现），1501² 大图不再为每格存一张 8×8 图案，生成内存从约 25MB 降到不足 1MB；600² 以上按核数并行挖通道，小图自动串行
-- 帧率：Linux 版 60fps、Termux 版 40fps；画面**增量重绘**，只在内容变化时才发送该行，画面静止时一字节都不写（状态行只保留开机按键提示与「小地图开/关」「视野」等瞬时信息，不显示 FPS/坐标）
-- 硬件利用：画面由终端自身（GPU 加速的文本渲染）绘制，游戏只喂字节流；Linux 版额外让 ffmpeg 用 `-hwaccel auto` 走显卡解码视频，失败自动回退软解
-- 画面稳定：终端尺寸每 100ms 采样一次并保持稳定，弹出软键盘/瞬时抖动不会导致画面来回跳动；尺寸真正变化时清屏一次，不乱码
-- 按键：`1` 右转、`3` 左转
-- 移动/转向即时响应：每按一次键立刻走一步（按住可连续移动），松开后做 250ms 的平滑滑动衔接，不依赖终端按键自动重复，Linux 桌面终端上也顺滑
-- 开局通道固定打通：出生点北、东两侧始终有三条可行走路径，不会开局顶着墙
-- 退出（`q` 或 Ctrl-C）会完整恢复终端回显与行模式，退出后照常输入
-- 小地图为玩家周围区域的局部视图（占用屏幕左上的 1/4），成本与迷宫大小无关
+- Egg walls use a pool of 1024 seed-derived 8×8 patterns instead of one pattern per wall: 1501² maps use well under 1MB instead of about 25MB
+- Maps over 600² are carved in parallel CPU strips; smaller maps stay serial
+- Per-frame rendering is serial (parallel rendering was slower: ~1.14ms vs ~0.28ms single-core); ffmpeg frame extraction and maze generation are parallel
+- Incremental redraw: only changed rows are written; a still frame writes zero bytes
+- Terminal size is sampled every 100ms to avoid keyboard-popup jitter
+- `q` or Ctrl-C restores terminal echo and line mode
 
-## 操作（与 raycast-game 一致）
+## Controls
 
-| 按键 | 功能 |
+| Key | Action |
 | --- | --- |
-| 2 / 8 | 前进 / 后退 |
-| 4 / 6 | 向左 / 向右平移 |
-| 1 / 3 | 向左 / 向右旋转 |
-| 5 / 0 | 摄像头往上 / 往下 |
-| 7 / 9 | 抬头 / 低头 |
-| + / - | 增加 / 减少视野 |
-| % | 开关小地图（左上角占屏幕 1/4） |
-| / | 进入底部命令终端（见下） |
-| q | 退出 |
+| 2 / 8 | Forward / backward |
+| 4 / 6 | Strafe left / right |
+| 1 / 3 | Turn left / right |
+| 5 / 0 | Raise / lower camera |
+| 7 / 9 | Look up / down |
+| + / - | Widen / narrow FOV |
+| % | Toggle minimap (top-left quarter) |
+| E | Interact with the egg wall in front |
+| Space | Jump (gravity, no double jump) |
+| / | Open the command panel |
+| Esc / p | Pause menu |
+| q | Quit confirmation |
 
-## 命令终端 `/`
+The start menu offers Start, New World, Load Save, Settings, Mods, Saves, Help and Quit. All menu drawing is colorless ASCII.
 
-按 `/` 进入底部悬浮的命令行（收起时约占屏幕 1/3）：输入命令、回车执行，`↑`/`↓` 翻命令历史，输出区用 **`PgUp`/`PgDn` 或 `Ctrl+U`/`Ctrl+D` 滚动**（底部状态行会显示可见范围），`ESC` 返回游戏。动画期间不节流、缓动滑入/滑出，收放平滑。同样支持管道与逻辑连接：`|`（管道）、`&&`/`||`、`;`、单/双引号与反斜杠转义，结构如 sh。**命令只对本游戏内置命令生效**，外部命令一律拒绝并提示未知命令（用 `help` 查看全部可用命令）。
+## Command panel `/`
 
-| 命令 | 功能 |
+`/` opens a bottom panel (about one third of the screen). Enter runs the command; `↑`/`↓` browse history; `PgUp`/`PgDn` or `Ctrl+U`/`Ctrl+D` scroll output; `Esc` closes. Pipes and sh-like operators work: `|`, `&&`, `||`, `;`, quotes and backslash escapes. Only built-in commands run; external commands are rejected.
+
+| Command | Description |
 | --- | --- |
-| help | 显示全部命令帮助 |
-| clear | 清空命令历史 |
-| where | 位置 / 楼层 / 朝向 / 俯仰 / 高度 / 视野 |
-| home | 回出生点 |
-| tp x y | 传送到指定坐标（墙与越界会拒绝） |
-| seed | 显示当前地图种子 |
-| fov [值\|wide\|normal\|+\|-] | 视野 0.5~5，默认 1 |
-| height [值\|high\|low\|ground\|+\|-] | 视高 -5~5，默认 0 |
-| reset | 重置俯仰与视高 |
-| spin [on\|off] | 视角自动旋转（游戏内任意键停止） |
-| flip | 上下翻转视角 |
-| party | 轮换墙体 ASCII 样式 |
-| floorinfo | 当前楼层信息 |
-| space\|space close | 200×200 平地模式 / 返回迷宫 |
-| door [x y\|open\|close [all]\|list] | 放门 / 开合 / 列出（小地图 D，关门挡路） |
-| bookmark [名] | 标记当前位置 |
-| goto [名] | 传送到书签（跨楼层会重建该楼层） |
-| elevator [楼层\|home\|list] | 电梯换层，种子固定可重现 |
-| edit / edit off | 进入/退出编辑模式（Q 退出） |
-| img load <文件> \[x y\] | 贴图片到墙面：`.png/.jpg/.gif` 自动转**彩色** ASCII（真彩背景），其余当文本画；缺省自动找玩家附近的墙放置 |
-| img list / remove <id> | list 同时列出 `~/` 下的图片文件与已贴图 / 卸载贴图 |
-| video play <文件> \[x y\] | 墙面播放：`.mp4` 用 ffmpeg 抽帧转 ASCII 真彩 10fps 且**带音轨**（音频优先 ffplay，其次 termux-media-player；只有 ffmpeg 一个必需外部工具，且仅 mp4 需要）；`.gif`/`.png`/`.jpg` 纯 Go 标准库解码；文本格式帧之间用 `---` 行分隔。可同时播放多个视频 |
-| video stop \[id\] | 停止播放（省略 id 停止全部，含音轨） |
-| video remove <id\|all> / img remove <id\|all> | 删除贴墙视频/图片 |
-| video list | 查看正在播放的视频（同时列出 `~/` 下的 gif/mp4） |
-| save [名] | 存为 `~/名.rmap`（RAMAP，含楼层/玩家/门/地图） |
-| load [名] | 载入 `~/名.rmap` |
-| file <路径> | 识别文件：本游戏存档 / ELF / 未知 |
+| help | Show all commands |
+| clear | Clear command history |
+| where | Position, floor, shards, facing, pitch, height, FOV |
+| home | Return to spawn |
+| tp x y | Teleport (walls and out-of-bounds are rejected) |
+| seed | Show map seed |
+| fov [value\|wide\|normal\|+\|-] | FOV 0.5~5, default 1 |
+| height [value\|high\|low\|ground\|+\|-] | Camera height -5~5, default 0 |
+| reset | Reset pitch and height |
+| spin [on\|off] | Auto-rotate camera |
+| flip | Invert pitch |
+| party | Cycle wall ASCII style |
+| floorinfo | Current floor info |
+| space / space close | 200×200 flat mode / return to maze |
+| door [x y\|open\|close [all]\|list] | Place/open/close/list doors |
+| bookmark [name] / goto [name] | Mark / teleport to a bookmark |
+| elevator [floor\|home\|list] | Change floor with fixed per-floor seeds |
+| edit / edit off | Enter/leave edit mode |
+| grab [x y] / place [x y] | Grab / place a tile |
+| img load <file> [x y] | Paste image as color ASCII (`.png/.jpg/.gif` or text art) |
+| img list / img remove <id\|all> | List / remove wall images |
+| video play <file> [x y] | Play mp4 (ffmpeg), gif, image or text frames on a wall |
+| video stop [id] / video list / video remove <id\|all> | Control wall videos |
+| save [name] | Save as `~/name.rmap` (RAMAP) |
+| load [name] | Load `~/name.rmap` |
+| rename <old> <new> | Rename a save |
+| file <path> | Identify game save / ELF / unknown |
+| mod ... | Install and manage zip mods (see below) |
 
-编辑模式按键：`2/8/4/6` 或方向键移动光标、`0`空地 `1`墙 `空格`切换、`D`放门、`G`抓取、`P`放置、`Q`退出。`where | seed` 等内置命令可参与管道；`save smoke && file smoke.rmap` 同级联执行。存档只写入 `~` 目录，**不执行任何外部命令**。
+Edit mode keys: `2/8/4/6` or arrows move the cursor, `0` empty, `1` wall, `Space` toggle, `D` door, `G` grab, `P` place, `Q` quit.
 
-游戏内按 `空格` 跳跃（抛物线带重力，跳跃中不可再起跳）。地图生成时约 **9% 的墙**会随机变成彩蛋墙：每面墙随机从十余种形状族（实心/环形菱形、圆、方框、十字、沙漏、四角、X 斜带等）抽取一个**严格左右+上下对称**的 8×8 像素画，用 ASCII 特殊字符（`& ; ~ % / = $ ^ ! * ?`）直接画在墙面上；每次重建地图（`reset`/`elevator`）图案都会重新随机，且随迷宫种子可重现。彩蛋墙不阻挡任何操作，小地图显示 `%`。贴图与视频以 ASCII 直接呈现在墙面上（真实图片/视频按亮度降采样成 ` .·:;!%#@` 字符画，**每格一真彩背景色**，配 256 色/真彩终端即可看到彩色画面），**凡是贴了图或视频的墙，小地图统一从 `#` 变为 `I`**。
+## Saves (RAMAP)
 
-## 构建运行
+`RAMAP v0x04` stores: magic + version header, seed, size, floor, player position/angle/pitch/camera height, doors, grid, claimed egg walls, explored fog, shard progress, FOV, wall style, minimap state, egg indices and embedded ASCII media. Older v1/v2 files still load. Header validation rejects invalid saves.
 
-依赖：Go 1.22+；`ffmpeg` 仅 mp4 贴图/视频需要。Linux 用 `apt install golang ffmpeg`（Fedora `dnf`、Arch `pacman`），Termux 用 `pkg install golang ffmpeg`。
+The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete.
 
-```bash
-cd term-maze-raycast
+## Mods
 
-# Linux 版（产物命名：平台-名称-版本）
-GOOS=linux CGO_ENABLED=0 go build -o linux-$(go env GOARCH)-term-maze-raycast-1.0.0 .
+Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A valid mod has a `manifest` (name / version / author / depends; missing fields show as `-` in the UI) and a `res/` directory. `res/init.r` uses `key=value` lines:
 
-# Termux 版（Android/arm64；在 Termux 里可省略 GOOS/GOARCH）
+- `wall=wall.txt`, `floor=floor.txt`, `ceiling=ceiling.txt`, `egg=egg.txt` — ASCII overrides
+- `save=world.rmap` — a RAMAP save used by `mod use <id>`
+- `build=<shell command>` — build command for story/Go mods
+
+Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id>` prints a warning and requires `--yes` before running the command. The Mods menu toggles enabled mods and shows their manifest details.
+
+## Build and run
+
+Requires Go 1.22+. `ffmpeg` is only needed for mp4. On Linux: `apt install golang ffmpeg` (or `dnf` / `pacman`). On Termux: `pkg install golang ffmpeg`.
+
+```sh
+# Linux build (artifact name: platform-name-version)
+GOOS=linux CGO_ENABLED=0 go build -o linux-amd64-term-maze-raycast-1.0.0 .
+
+# Termux build (Android/arm64; GOOS/GOARCH can be omitted inside Termux)
 GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags termux -o termux-arm64-term-maze-raycast-1.0.0 .
 
-BIN=./linux-amd64-term-maze-raycast-1.0.0   # Termux 版换成 termux-arm64-...
-$BIN                  # 默认 1000×1000
-$BIN 600              # 生成 601×601（自动归一为奇数）
-$BIN 2000             # 更大尺寸
-$BIN -s world         # 启动即读 ~/world.rmap
-$BIN --save=~/a.rmap  # 也可用 --save / --save= / -s= / -s路径
+BIN=./linux-amd64-term-maze-raycast-1.0.0   # or termux-arm64-...
+$BIN                  # default 1001x1001
+$BIN 600              # 601x601 (odd sizes are normalized)
+$BIN 2000             # larger
+$BIN -s world         # load ~/world.rmap at startup
+$BIN --save=~/a.rmap  # --save / --save= / -s= / -s<path>
 ```
 
-小地图中：四周用 `|` 围边、`#` 墙壁、`P` 玩家、空格空地（显示玩家周围区域，占屏幕左上的 1/4）。
+Minimap legend: `|` border, `#` wall, `%` egg wall, `I` image/video wall, `D` door, `P` player, space unexplored or empty.

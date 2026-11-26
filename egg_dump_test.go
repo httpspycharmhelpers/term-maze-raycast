@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// 随机生成大量彩蛋图案，逐一断言：严格左右+上下对称、字符来自预设表且非空
+// Generate many random egg patterns and assert each is strictly mirrored horizontally and vertically, uses only preset chars and is non-empty
 func TestEggPatternSymmetry(t *testing.T) {
 	rng := rand.New(rand.NewSource(20260926))
 	for n := 0; n < 300; n++ {
@@ -38,7 +38,7 @@ func TestEggPatternSymmetry(t *testing.T) {
 				}
 				t.Log(l)
 			}
-			t.Fatalf("生成 %d 个图案出现空白图案", n+1)
+			t.Fatalf("pattern %d is empty", n+1)
 		}
 		if !okGlyph {
 			for r := 0; r < 8; r++ {
@@ -56,30 +56,30 @@ func TestEggPatternSymmetry(t *testing.T) {
 					}
 				}
 			}
-			t.Fatalf("图案 %d 使用了预设之外的字符", n+1)
+			t.Fatalf("pattern %d uses a character outside the preset set", n+1)
 		}
 		for r := 0; r < 8; r++ {
 			for c := 0; c < 4; c++ {
 				if p[r][c] != p[r][7-c] {
-					t.Errorf("图案 #%d 左右不对称: (%d,%d)=%q vs (%d,%d)=%q", n, r, c, p[r][c], r, 7-c, p[r][7-c])
+					t.Errorf("pattern #%d not horizontally symmetric: (%d,%d)=%q vs (%d,%d)=%q", n, r, c, p[r][c], r, 7-c, p[r][7-c])
 				}
 				if p[c][r] != p[7-c][r] {
-					t.Errorf("图案 #%d 上下不对称: (%d,%d)=%q vs (%d,%d)=%q", n, c, r, p[c][r], 7-c, r, p[7-c][r])
+					t.Errorf("pattern #%d not vertically symmetric: (%d,%d)=%q vs (%d,%d)=%q", n, c, r, p[c][r], 7-c, r, p[7-c][r])
 				}
 			}
 		}
 	}
 }
 
-// 手动观察彩蛋墙渲染效果：把玩家放到朝北的某面彩蛋墙前面，打印 60x30 帧
+// Manual visual check: place the player facing an egg wall and print a 60x30 frame
 func TestDumpEggWall(t *testing.T) {
 	if os.Getenv("EGG_DUMP") == "" {
-		t.Skip("设置 EGG_DUMP=1 运行: EGG_DUMP=1 go test -run TestDumpEggWall -v")
+		t.Skip("Run with EGG_DUMP=1: EGG_DUMP=1 go test -run TestDumpEggWall -v")
 	}
 	for _, seed := range []int64{42, 7, 9} {
 		var m Map
 		m.regen(int(seed))
-		// 找一个靠近中心的彩蛋墙
+		// find an egg wall near the center
 		ex, ey := -1, -1
 		for y := 2; y < m.height-2 && ex < 0; y++ {
 			for x := 2; x < m.width-2; x++ {
@@ -90,15 +90,15 @@ func TestDumpEggWall(t *testing.T) {
 			}
 		}
 		if ex < 0 {
-			t.Logf("seed %d 无彩蛋", seed)
+			t.Logf("seed %d has no egg wall", seed)
 			continue
 		}
-		// 挖一条南向走廊正对彩蛋墙，保证视线直达
+		// carve a south-facing corridor toward the egg wall for a clear view
 		for yy := ey + 1; yy <= ey+1; yy++ {
 			m.grid[yy*m.width+ex] = ' '
 			m.egg[yy*m.width+ex] = 0
 		}
-		// 玩家贴脸朝北，让彩蛋墙占满画面
+		// place the player right in front, facing north, so the egg wall fills the view
 		player.init(float64(ex), float64(ey)+1.4)
 		player.angle = 0
 		player.pitch = 0
@@ -109,7 +109,7 @@ func TestDumpEggWall(t *testing.T) {
 		ui.active = false
 		ui.closing = false
 		render()
-		t.Logf("seed %d: 彩蛋格 (%d,%d) egg=%d, 玩家朝北", seed, ex, ey, m.egg[ey*m.width+ex])
+		t.Logf("seed %d: egg cell (%d,%d) egg=%d, player facing north", seed, ex, ey, m.egg[ey*m.width+ex])
 		var out []string
 		for y := 0; y < 30; y++ {
 			line := make([]rune, 60)

@@ -2,8 +2,6 @@ package main
 
 import "sync"
 
-// parallelFor 把 [0,n) 按 CPU 核数分块并行执行；块间必须互不写同一内存。
-// 小块直接串行，避免 goroutine 开销超过计算本身。
 func parallelFor(n int, fn func(lo, hi int)) {
 	workers := maxWorkers()
 	if n < 64 || workers <= 1 {

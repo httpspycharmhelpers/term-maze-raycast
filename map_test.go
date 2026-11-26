@@ -5,22 +5,22 @@ import (
 	"time"
 )
 
-// 验证巨型迷宫：1) 生成耗时可控  2) 所有空地互相连通（无封死道路/无孤岛）  3) 开局北/东开口
+// Verify a huge maze: (1) generation time is bounded, (2) all open cells are connected (no sealed-off paths or islands), (3) north/east spawn exits are open
 func TestRegenConnectivityAndTiming(t *testing.T) {
 	start := time.Now()
 	var m Map
 	m.regen(1501)
 	gen := time.Since(start)
-	t.Logf("生成 %dx%d 迷宫用时 %v", m.width, m.height, gen)
+	t.Logf("generated %dx%d maze in %v", m.width, m.height, gen)
 	if gen > 3*time.Second {
-		t.Errorf("生成过慢: %v", gen)
+		t.Errorf("generation too slow: %v", gen)
 	}
 
 	if m.grid[m.startY*m.width+m.startX] != ' ' {
-		t.Fatalf("出生点 (%d,%d) 被墙堵死", m.startX, m.startY)
+		t.Fatalf("spawn (%d,%d) is blocked by walls", m.startX, m.startY)
 	}
 	if m.grid[m.startY*m.width+m.startX+1] != ' ' || m.grid[(m.startY+1)*m.width+m.startX] != ' ' {
-		t.Errorf("出生点北/东侧开口未打通，开局应可直接移动")
+		t.Errorf("north/east spawn exits are not open; the player should be able to move immediately")
 	}
 
 	floor := 0
@@ -56,8 +56,8 @@ func TestRegenConnectivityAndTiming(t *testing.T) {
 		}
 	}
 
-	t.Logf("空地块 %d，从出生点可达 %d", floor, reachable)
+	t.Logf("open cells %d, reachable from spawn %d", floor, reachable)
 	if reachable != floor {
-		t.Fatalf("存在封死道路: 可达 %d / 全部 %d", reachable, floor)
+		t.Fatalf("sealed-off paths exist: reachable %d / total %d", reachable, floor)
 	}
 }

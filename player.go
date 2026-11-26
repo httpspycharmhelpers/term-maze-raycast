@@ -16,8 +16,8 @@ type Player struct {
 	angle     float64
 	pitch     float64
 	camHeight float64
-	jumpY     float64 // 跳跃高度偏移（格）
-	jumpV     float64 // 垂直速度（格/秒）
+	jumpY     float64
+	jumpV     float64
 }
 
 func (player *Player) init(sx, sy float64) {
@@ -31,16 +31,16 @@ func (player *Player) init(sx, sy float64) {
 }
 
 const (
-	moveStep   = 0.5                    // 每按一次「前进/平移」立即移动的格数
-	rotStep    = 0.15                   // 每按一次「转向」立即转动的弧度
-	glideTime  = 250 * time.Millisecond // 按下一次后的平滑滑动时长
-	glideSpeed = 2.5                    // 松开后仍短缓移动的速率，格/秒
-	glideRot   = 0.6                    // 松开后仍短缓转动的速率，弧度/秒
+	moveStep   = 0.5
+	rotStep    = 0.15
+	glideTime  = 250 * time.Millisecond
+	glideSpeed = 2.5
+	glideRot   = 0.6
 	heightStep = 0.15
 	pitchSpeed = 0.05
 	planeScale = 0.66
-	jumpVel    = 5.5 // 起跳垂直速度，格/秒
-	jumpG      = 20  // 重力加速度
+	jumpVel    = 5.5
+	jumpG      = 20 // gravityacceleration
 )
 
 var heldMu sync.Mutex
@@ -48,11 +48,8 @@ var pressCount = make(map[rune]uint32)
 var seenPress = make(map[rune]uint32)
 var glideStart = make(map[rune]time.Time)
 
-// jumpNext 由 move() 的空格键触发，updatePlayer 每帧消费一次并接上重力
 var jumpNext bool
 
-// updatePlayer 由主循环每帧调用：每个新按键立即走一步（即时响应），
-// 之后短时间按恒定速率平滑滑动，连续按住则无缝衔接成连续移动
 func updatePlayer(dt float64) {
 	dirX := math.Sin(player.angle)
 	dirY := math.Cos(player.angle)
@@ -87,14 +84,12 @@ func updatePlayer(dt float64) {
 	move('6', planeX, planeY, glideSpeed)
 	turn('1', -1)
 	turn('3', +1)
-	// 空格 = 跳跃（跳跃中不可再起跳）
 	if jumpNext {
 		jumpNext = false
 		if player.jumpY <= 0 && player.jumpV <= 0 {
 			player.jumpV = jumpVel
 		}
 	}
-	// 重力积分
 	if player.jumpV != 0 || player.jumpY > 0 {
 		player.jumpV -= jumpG * dt
 		player.jumpY += player.jumpV * dt
@@ -157,25 +152,21 @@ func (player *Player) move() {
 			log.Fatal(err)
 		}
 
-		// 命令模式：按键全部交给命令行处理
 		if ui.active {
 			handleCmdKey(char, keyCode)
 			continue
 		}
 
-		// 编辑模式：光标类按键交给编辑窗口
 		if editMode {
 			if handleEditKey(char, keyCode) {
 				continue
 			}
 		}
 
-		// 游戏内任意键停止自动旋转
 		if spinOn && char != 0 {
 			spinOn = false
 		}
 
-		// 部分终端会把空格/ESC 解析成“特殊键”（char=0 + Key），归一化后再走 char 开关
 		if char == 0 {
 			switch keyCode {
 			case keyboard.KeySpace:
@@ -207,7 +198,6 @@ func (player *Player) move() {
 			ui.histIdx = len(ui.hist)
 
 		case '1', '3', '2', '8', '4', '6':
-			// 记一次按键：主循环按帧立即走一步并衔接平滑滑动
 			heldMu.Lock()
 			pressCount[char]++
 			glideStart[char] = time.Now()
@@ -230,11 +220,11 @@ func (player *Player) move() {
 
 		case '+':
 			settings.FOV = clampF(settings.FOV+0.1, 0.3, 2.0)
-			setStatus(fmt.Sprintf("视野 %.1f", settings.FOV))
+			setStatus(fmt.Sprintf("FOV %.1f", settings.FOV))
 
 		case '-':
 			settings.FOV = clampF(settings.FOV-0.1, 0.3, 2.0)
-			setStatus(fmt.Sprintf("视野 %.1f", settings.FOV))
+			setStatus(fmt.Sprintf("FOV %.1f", settings.FOV))
 
 		case 'e', 'E':
 			interactEggWall()
@@ -242,9 +232,9 @@ func (player *Player) move() {
 		case '%':
 			settings.showMinimap = !settings.showMinimap
 			if settings.showMinimap {
-				setStatus("小地图: 开")
+				setStatus("Minimap: ON")
 			} else {
-				setStatus("小地图: 关")
+				setStatus("Minimap: OFF")
 			}
 		}
 	}

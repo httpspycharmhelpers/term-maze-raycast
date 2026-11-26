@@ -33,7 +33,7 @@ func TestParsePipeline(t *testing.T) {
 			t.Fatalf("%q: %v", tt.in, err)
 		}
 		if len(p) != tt.n {
-			t.Errorf("%q: 期望 %d 段, 实际 %d", tt.in, tt.n, len(p))
+			t.Errorf("%q: expected %d segments, got %d", tt.in, tt.n, len(p))
 		}
 	}
 	p, err := parse(`where | seed && fov+`)
@@ -41,7 +41,7 @@ func TestParsePipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(p) != 2 {
-		t.Fatalf("期望 2 段, 实际 %d", len(p))
+		t.Fatalf("expected 2 segments, got %d", len(p))
 	}
 }
 
@@ -59,45 +59,45 @@ func TestExecuteBuiltins(t *testing.T) {
 		want string
 		code int
 	}{
-		{`where`, "位置", 0},
-		{`seed`, "种子: ", 0},
-		{`fov wide`, "视野", 0},
-		{`fov +`, "视野", 0},
-		{`tp 3 3`, "已传送", 0},
-		{`tp -5 -5`, "超出地图范围", 1},
-		{`home`, "已传送回出生点", 0},
-		{`reset`, "已重置", 0},
-		{`flip`, "已上下翻转", 0},
-		{`floorinfo`, "迷宫", 0},
+		{`where`, "Position", 0},
+		{`seed`, "Seed: ", 0},
+		{`fov wide`, "FOV", 0},
+		{`fov +`, "FOV", 0},
+		{`tp 3 3`, "Teleported", 0},
+		{`tp -5 -5`, "outside map", 1},
+		{`home`, "Teleported to spawn", 0},
+		{`reset`, "reset", 0},
+		{`flip`, "Pitch inverted", 0},
+		{`floorinfo`, "maze", 0},
 	}
 	for _, tt := range tests {
 		ui.out = nil
 		exit := executeLine(tt.line)
 		if exit != tt.code {
-			t.Errorf("%q: 退出码 %d, 期望 %d", tt.line, exit, tt.code)
+			t.Errorf("%q: exit code %d, expected %d", tt.line, exit, tt.code)
 		}
 		joined := strings.Join(ui.out, "\n")
 		if !strings.Contains(joined, tt.want) {
-			t.Errorf("%q: 输出 %q 缺少 %q", tt.line, joined, tt.want)
+			t.Errorf("%q: output %q missing %q", tt.line, joined, tt.want)
 		}
 	}
 
-	if s, _ := cmdSeed(nil); !strings.HasPrefix(s, "种子: ") {
-		t.Errorf("seed 输出异常: %q", s)
+	if s, _ := cmdSeed(nil); !strings.HasPrefix(s, "Seed: ") {
+		t.Errorf("unexpected seed output: %q", s)
 	}
 }
 
 func TestExternalDenied(t *testing.T) {
-	// 只允许内置命令，外部命令一律拒绝
+	// only built-in commands are allowed; external commands are rejected
 	for _, line := range []string{`printf hi`, `printf hi | tr 'a-z' 'A-Z'`, `ls`, `sh`} {
 		ui.out = nil
 		exit := executeLine(line)
 		if exit == 0 {
-			t.Errorf("%q 应被拒绝（只允许内置命令）", line)
+			t.Errorf("%q should be rejected (built-in commands only)", line)
 		}
 		joined := strings.Join(ui.out, "\n")
-		if !strings.Contains(joined, "未知命令") {
-			t.Errorf("%q 应提示未知命令, 实际 %q", line, joined)
+		if !strings.Contains(joined, "unknown command") {
+			t.Errorf("%q should report an unknown command, got %q", line, joined)
 		}
 	}
 }
@@ -111,42 +111,42 @@ func TestSaveLoadFile(t *testing.T) {
 
 	ui.out = nil
 	if exit := executeLine(`save testmap`); exit != 0 {
-		t.Fatalf("save 退出码 %d, 输出 %v", exit, ui.out)
+		t.Fatalf("save exit code %d, output %v", exit, ui.out)
 	}
 	path := home + "/testmap.rmap"
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("存档未写入: %v", err)
+		t.Fatalf("save file was not written: %v", err)
 	}
 	if string(data[:5]) != "RAMAP" {
-		t.Errorf("魔数应为 RAMAP, 实际 %q", data[:5])
+		t.Errorf("magic should be RAMAP, got %q", data[:5])
 	}
 
 	ui.out = nil
 	if exit := executeLine(`file ` + path); exit != 0 {
-		t.Fatalf("file 退出码 %d", exit)
+		t.Fatalf("file exit code %d", exit)
 	}
-	if !strings.Contains(strings.Join(ui.out, ""), "本游戏存档") {
-		t.Errorf("file 识别异常: %v", ui.out)
+	if !strings.Contains(strings.Join(ui.out, ""), "Game save") {
+		t.Errorf("unexpected file identification: %v", ui.out)
 	}
 
 	gameMap.regen(101)
 	ui.out = nil
 	if exit := executeLine(`load testmap`); exit != 0 {
-		t.Fatalf("load 退出码 %d, 输出 %v", exit, ui.out)
+		t.Fatalf("load exit code %d, output %v", exit, ui.out)
 	}
 	if gameMap.width != 51 || gameMap.height != 51 {
-		t.Errorf("载入后尺寸应为 51x51, 实际 %dx%d", gameMap.width, gameMap.height)
+		t.Errorf("size after load should be 51x51, got %dx%d", gameMap.width, gameMap.height)
 	}
 	if gameMap.grid[m.startY*m.width+m.startX] != ' ' {
-		t.Errorf("载入后出生点应开放")
+		t.Errorf("spawn should be open after load")
 	}
 }
 
 func TestFileIdentities(t *testing.T) {
 	ui.out = nil
 	if exit := executeLine(`file /nonexistent`); exit == 0 {
-		t.Errorf("不存在文件应返回非零")
+		t.Errorf("a missing file should return non-zero")
 	}
 }
 
@@ -156,43 +156,43 @@ func TestDoors(t *testing.T) {
 	gameMap = m
 	doors = nil
 
-	// 无法放在墙上（(0,0) 是外墙）
+	// cannot place on a wall ((0,0) is an outer wall)
 	ui.out = nil
 	if exit := executeLine(`door 0 0`); exit == 0 {
-		t.Errorf("墙上放门应失败")
+		t.Errorf("placing a door on a wall should fail")
 	}
-	// 放在空地
+	// place on open floor
 	if exit := executeLine(`door 3 3`); exit != 0 {
-		t.Fatalf("放门失败: %v", ui.out)
+		t.Fatalf("door placement failed: %v", ui.out)
 	}
 	if doorIdxAt(3, 3) < 0 {
-		t.Fatalf("门未登记")
+		t.Fatalf("door was not registered")
 	}
-	// 默认关闭：阻挡移动
+	// a closed door blocks movement
 	if !isBlocked(3, 3) {
-		t.Errorf("关闭的门应阻挡移动")
+		t.Errorf("a closed door should block movement")
 	}
 	// door list
 	ui.out = nil
 	if exit := executeLine(`door list`); exit != 0 {
-		t.Fatalf("door list 失败")
+		t.Fatalf("door list failed")
 	}
 	if !strings.Contains(strings.Join(ui.out, ""), "3") {
-		t.Errorf("door list 缺门坐标: %v", ui.out)
+		t.Errorf("door list missing door coordinates: %v", ui.out)
 	}
-	// door open 不存在门的位置
+	// door open with no position
 	if exit := executeLine(`door open all`); exit != 0 {
-		t.Fatalf("door open all 失败")
+		t.Fatalf("door open all failed")
 	}
 	if isBlocked(3, 3) {
-		t.Errorf("打开的门不应阻挡移动")
+		t.Errorf("an open door should not block movement")
 	}
 	// door close all
 	if exit := executeLine(`door close all`); exit != 0 {
-		t.Fatalf("door close all 失败")
+		t.Fatalf("door close all failed")
 	}
 	if !isBlocked(3, 3) {
-		t.Errorf("关闭的门应再次阻挡")
+		t.Errorf("a closed door should block movement again")
 	}
 }
 
@@ -204,28 +204,28 @@ func TestBookmarkGotoElevator(t *testing.T) {
 	currentFloor = 3
 	player.x, player.y = 3.5, 5.5
 
-	if exit := executeLine(`bookmark 基地`); exit != 0 {
-		t.Fatalf("bookmark 失败")
+	if exit := executeLine(`bookmark base`); exit != 0 {
+		t.Fatalf("bookmark failed")
 	}
 	player.x, player.y = 40.5, 50.5
-	if exit := executeLine(`goto 基地`); exit != 0 {
-		t.Fatalf("goto 失败: %v", ui.out)
+	if exit := executeLine(`goto base`); exit != 0 {
+		t.Fatalf("goto failed: %v", ui.out)
 	}
 	if int(player.x) != 3 || int(player.y) != 5 {
-		t.Errorf("goto 应回书签坐标, 实际 %.1f,%.1f", player.x, player.y)
+		t.Errorf("goto should return to the bookmark coordinates, got %.1f,%.1f", player.x, player.y)
 	}
-	// elevator 换层会产生新地图
+	// elevator changes floor and generates a new map
 	got := executeLine(`elevator 5`)
 	if got != 0 {
-		t.Fatalf("elevator 失败")
+		t.Fatalf("elevator failed")
 	}
 	if currentFloor != 5 {
-		t.Errorf("elevator 后楼层应为 5, 实际 %d", currentFloor)
+		t.Errorf("elevator should leave the current floor at 5, got %d", currentFloor)
 	}
-	// goto 会返回书签楼层
-	executeLine(`goto 基地`)
+	// goto returns to the bookmark floor
+	executeLine(`goto base`)
 	if currentFloor != 3 {
-		t.Errorf("goto 后应回 3 楼, 实际 %d", currentFloor)
+		t.Errorf("goto should return to floor 3, got %d", currentFloor)
 	}
 }
 
@@ -241,22 +241,22 @@ func TestSaveLoadComplete(t *testing.T) {
 
 	ui.out = nil
 	if exit := executeLine(`save full`); exit != 0 {
-		t.Fatalf("save 失败: %v", ui.out)
+		t.Fatalf("save failed: %v", ui.out)
 	}
 	doors = nil
 	currentFloor = 1
 	player.x, player.y, player.angle = 1.5, 1.5, 0
 	if exit := executeLine(`load full`); exit != 0 {
-		t.Fatalf("load 失败: %v", ui.out)
+		t.Fatalf("load failed: %v", ui.out)
 	}
 	if currentFloor != 2 {
-		t.Errorf("载入后楼层应为 2, 实际 %d", currentFloor)
+		t.Errorf("floor after load should be 2, got %d", currentFloor)
 	}
 	if len(doors) != 2 || doorIdxAt(3, 3) < 0 || !closedDoorAt(5, 7) {
-		t.Errorf("载入后门不完整: %v", doors)
+		t.Errorf("doors incomplete after load: %v", doors)
 	}
 	if int(player.x) != 12 || int(player.y) != 14 || player.angle != 1.1 {
-		t.Errorf("载入后玩家状态不完整: %.1f,%.1f,%.1f", player.x, player.y, player.angle)
+		t.Errorf("player state incomplete after load: %.1f,%.1f,%.1f", player.x, player.y, player.angle)
 	}
 }
 
@@ -270,7 +270,7 @@ func TestPanelAnimNoPanic(t *testing.T) {
 		ui.out = append(ui.out, "xxxx")
 	}
 
-	// 打开动画：每 0.5ms 一个采样点，确保覆盖 ph=1/2 的极小高度
+	// Panel open animation: sample every 0.5ms to cover the tiny-height transition at ph=1/2
 	ui.active = false
 	ui.closing = false
 	var firstLine = time.Now().Add(-time.Second)
@@ -279,12 +279,12 @@ func TestPanelAnimNoPanic(t *testing.T) {
 		ui.openT = time.Now().Add(-time.Duration(off) * 500 * time.Microsecond)
 		ui.active = true
 		_ = drawCmdPanel(177, 63)
-		if off == 0 { // 完全展开也要正常
+		if off == 0 { // a fully open panel should still be fine
 			ui.openT = firstLine
 		}
 	}
 
-	// 收起动画：逐步逼近完成时刻，覆盖 ph 递减到 1
+	// Panel close animation: approach the final instant step by step, covering decreasing ph down to 1
 	ui.closing = true
 	for off := 0; off < 160; off++ {
 		ui.closeT = time.Now().Add(-time.Duration(off) * 500 * time.Microsecond)
@@ -302,35 +302,35 @@ func TestEditModePersistence(t *testing.T) {
 
 	executeLine(`edit`)
 	if !editMode {
-		t.Fatalf("edit 未进入编辑模式")
+		t.Fatalf("edit did not enter edit mode")
 	}
 	curX, curY = 2, 2
 	if !handleEditKey('1', keyboard.Key(0)) {
-		t.Errorf("设墙应消费按键")
+		t.Errorf("setting a wall should consume the key")
 	}
 	if gameMap.grid[2*51+2] != '#' {
-		t.Errorf("光标处应为墙")
+		t.Errorf("cursor cell should be a wall")
 	}
 	handleEditKey('0', keyboard.Key(0))
 	if gameMap.grid[2*51+2] != ' ' {
-		t.Errorf("光标处应为空地")
+		t.Errorf("cursor cell should be open floor")
 	}
 	handleEditKey('D', keyboard.Key(0))
 	if doorIdxAt(2, 2) < 0 {
-		t.Errorf("D 应放门")
+		t.Errorf("D should place a door")
 	}
 	handleEditKey('G', keyboard.Key(0))
 	if grabbedCell != ' ' || !grabbedDoor {
-		t.Errorf("G 抓取错误: %q 门=%v", grabbedCell, grabbedDoor)
+		t.Errorf("G grab error: %q door=%v", grabbedCell, grabbedDoor)
 	}
 	curX, curY = 4, 4
 	handleEditKey('P', keyboard.Key(0))
 	if doorIdxAt(4, 4) < 0 {
-		t.Errorf("P 应放置抓取的门")
+		t.Errorf("P should place the grabbed door")
 	}
 	handleEditKey('Q', keyboard.Key(0))
 	if editMode {
-		t.Errorf("Q 应退出编辑模式")
+		t.Errorf("Q should leave edit mode")
 	}
 }
 
@@ -338,7 +338,7 @@ func TestEggWalls(t *testing.T) {
 	var m Map
 	m.regen(61)
 	if m.egg == nil || len(m.egg) != len(m.grid) {
-		t.Fatalf("egg 数组未初始化")
+		t.Fatalf("egg pool was not initialized")
 	}
 	total, hit := 0, 0
 	inside := 0
@@ -348,7 +348,7 @@ func TestEggWalls(t *testing.T) {
 			if m.egg[i] > 0 {
 				hit++
 				if m.egg[i] > len(eggPatterns) {
-					t.Errorf("彩蛋索引越界 %d (池大小 %d)", m.egg[i], len(eggPatterns))
+					t.Errorf("egg index out of range %d (pool size %d)", m.egg[i], len(eggPatterns))
 				}
 			}
 			if i >= m.width && i < len(m.grid)-m.width && i%m.width != 0 && i%m.width != m.width-1 {
@@ -358,19 +358,19 @@ func TestEggWalls(t *testing.T) {
 	}
 	_ = inside
 	if total == 0 {
-		t.Fatalf("迷宫没有墙")
+		t.Fatalf("maze has no walls")
 	}
 	if hit == 0 {
-		t.Errorf("61 号种子没有任何彩蛋墙")
+		t.Errorf("seed 61 has no egg wall")
 	}
 	f := float64(hit) / float64(total)
 	if f < 0.02 || f > 0.2 {
-		t.Errorf("彩蛋比例 %.3f 偏离约 9%% 太多", f)
+		t.Errorf("egg ratio %.3f deviates too far from about 9%%", f)
 	}
-	// 彩蛋只出现在墙格
+	// eggs appear only in wall cells
 	for i, e := range m.egg {
 		if e > 0 && m.grid[i] != '#' {
-			t.Fatalf("非墙格 %d 被标为彩蛋", i)
+			t.Fatalf("non-wall cell %d marked as egg", i)
 		}
 	}
 }
@@ -393,52 +393,52 @@ func TestImgVideoCommands(t *testing.T) {
 
 	msg, code := cmdImg([]string{"load", "art.txt", "3", "3"})
 	if code != 0 {
-		t.Fatalf("img load 失败: %s", msg)
+		t.Fatalf("img load failed: %s", msg)
 	}
 	if len(wallImages) != 1 || wallImages[0].X != 3 || wallImages[0].Y != 3 {
-		t.Fatalf("贴图未生效: %+v", wallImages)
+		t.Fatalf("pasted pattern did not take effect: %+v", wallImages)
 	}
 	if wallImages[0].W != 3 || wallImages[0].H != 2 {
-		t.Fatalf("尺寸错误: %+v", wallImages[0])
+		t.Fatalf("wrong size: %+v", wallImages[0])
 	}
 
 	_, code = cmdVideo([]string{"play", "vid.txt", "5", "5"})
 	if code != 0 {
-		t.Fatalf("video play 失败")
+		t.Fatalf("video play failed")
 	}
 	if len(videos) != 1 || !videos[0].Playing || len(videos[0].Frames) != 2 {
-		t.Fatalf("视频未生效: %+v", videos)
+		t.Fatalf("video did not take effect: %+v", videos)
 	}
 	kt, _, im := imgLinkAt(5, 5)
 	if kt != 1 || im == nil {
-		t.Fatalf("播放中视频应优先命中的墙面")
+		t.Fatalf("a playing video should take priority on the wall")
 	}
 
 	_, code = cmdVideo([]string{"stop", "1"})
 	if code != 0 || videos[0].Playing {
-		t.Fatalf("stop 失败")
+		t.Fatalf("stop failed")
 	}
 	_, code = cmdVideo([]string{"remove", "1"})
 	if code != 0 || len(videos) != 0 {
-		t.Fatalf("remove 失败")
+		t.Fatalf("remove failed")
 	}
 	_, code = cmdImg([]string{"remove", "1"})
 	if code != 0 || len(wallImages) != 0 {
-		t.Fatalf("img remove 失败")
+		t.Fatalf("img remove failed")
 	}
 	if _, code := cmdImg([]string{"load", "not-exist.txt", "1", "1"}); code == 0 {
-		t.Fatalf("缺失文件应报错")
+		t.Fatalf("a missing file should report an error")
 	}
-	// 绝对路径在 HOME 之外被拒绝
+	// absolute paths outside HOME are rejected
 	if _, code := cmdImg([]string{"load", "/etc/hosts", "1", "1"}); code == 0 {
-		t.Fatalf("应阻止访问 HOME 之外")
+		t.Fatalf("should block access outside HOME")
 	}
 	if _, code := cmdImg([]string{"load", "../etc/hosts", "1", "1"}); code == 0 {
-		t.Fatalf("应阻止越界路径")
+		t.Fatalf("should block traversal paths")
 	}
 }
 
-// 空格到达时是 char=0+KeySpace（终端把空格当特殊键），必须能输入空格、Ctrl+U/D 能滚动
+// A space can arrive as char=0 + KeySpace (terminals treat space as a special key); the input must accept it, and Ctrl+U/D must scroll
 func TestRealMedia(t *testing.T) {
 	dir := t.TempDir()
 	oldHome := os.Getenv("HOME")
@@ -446,7 +446,7 @@ func TestRealMedia(t *testing.T) {
 	defer os.Setenv("HOME", oldHome)
 	defer func() { wallImages = nil; videos = nil }()
 
-	// 造一张真实 PNG（左黑右白，ASCII 应出现不同亮度字符）
+	// Create a real PNG (black on the left, white on the right); ASCII should show different brightness characters
 	pngBuf := &bytes.Buffer{}
 	pngImg := image.NewGray(image.Rect(0, 0, 20, 20))
 	for y := 0; y < 20; y++ {
@@ -465,7 +465,7 @@ func TestRealMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 造一个两帧 GIF，帧内容不同
+	// Create a two-frame GIF with different content
 	gifFrames := []*image.Paletted{}
 	pal := color.Palette{color.Black, color.White}
 	for f := 0; f < 2; f++ {
@@ -488,67 +488,67 @@ func TestRealMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// img load 识别 .png → 转 ASCII，尺寸非零
+	// img load identifies .png and converts to ASCII with non-zero size
 	msg, code := cmdImg([]string{"load", "pic.png", "2", "2"})
 	if code != 0 {
-		t.Fatalf("img load png 失败: %s", msg)
+		t.Fatalf("img load png failed: %s", msg)
 	}
 	if len(wallImages) != 1 || wallImages[0].H == 0 || wallImages[0].W == 0 {
-		t.Fatalf("png 解码失败: %+v", wallImages)
+		t.Fatalf("png decode failed: %+v", wallImages)
 	}
 
-	// video play .gif → 多帧播放
+	// video play .gif → manyframeplay
 	_, code = cmdVideo([]string{"play", "anim.gif", "4", "4"})
 	if code != 0 {
-		t.Fatalf("video play gif 失败")
+		t.Fatalf("video play gif failed")
 	}
 	if len(videos) != 1 || !videos[0].Playing || len(videos[0].Frames) < 2 {
-		t.Fatalf("gif 应至少 2 帧: %+v", videos)
+		t.Fatalf("gif shouldat least 2 frame: %+v", videos)
 	}
 	_, code = cmdVideo([]string{"stop", "1"})
 	if code != 0 {
-		t.Fatalf("stop 失败")
+		t.Fatalf("stop failed")
 	}
 
-	// list 应同时展示 ~ 目录扫描结果与已加载项
+	// list should show both the ~ directory scan results and already loaded items
 	msg, _ = cmdImg([]string{"list"})
 	if !strings.Contains(msg, "pic.png") || !strings.Contains(msg, "anim.gif") {
-		t.Fatalf("img list 应含 ~ 目录文件: %s", msg)
+		t.Fatalf("img list should include a file from ~: %s", msg)
 	}
-	if !strings.Contains(msg, "已加载到墙面") {
-		t.Fatalf("img list 应含已加载项: %s", msg)
+	if !strings.Contains(msg, "Images placed on walls") {
+		t.Fatalf("img list should include the loaded item: %s", msg)
 	}
 	msg, _ = cmdVideo([]string{"list"})
 	if !strings.Contains(msg, "anim.gif") {
-		t.Fatalf("video list 应含 gif: %s", msg)
+		t.Fatalf("video list should include the gif: %s", msg)
 	}
 
-	// mp4 会列出但 play 明确拒绝
+	// mp4 appears in list but play explicitly rejects it
 	if err := os.WriteFile(filepath.Join(dir, "movie.mp4"), []byte("not really mp4"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	msg, code = cmdVideo([]string{"play", "movie.mp4", "1", "1"})
 	if code == 0 || !strings.Contains(msg, "mp4") {
-		t.Fatalf("mp4 应明确提示暂不支持: %s", msg)
+		t.Fatalf("mp4 should clearly report that it is not supported: %s", msg)
 	}
 	msg, _ = cmdVideo([]string{"list"})
 	if !strings.Contains(msg, "movie.mp4") {
-		t.Fatalf("video list 应含 mp4: %s", msg)
+		t.Fatalf("video list should include the mp4: %s", msg)
 	}
 }
 
-// 贴了图片/视频的墙，小地图应显示 I（不再是 #）；nearbyWallCell 应能找到玩家附近的墙
+// A wall with an image/video should show I on the minimap (not #); nearbyWallCell should find a wall near the player
 func TestMinimapMediaMarkerAndAutoWall(t *testing.T) {
 	defer func() { wallImages = nil; videos = nil }()
-	// 手工构造一小片地图
+	// manually build a small map
 	mw, mh := 12, 12
 	grid := make([]byte, mw*mh)
 	for i := range grid {
 		grid[i] = ' '
 	}
 	for x := 0; x < mw; x++ {
-		grid[x] = '#'           // 顶行全墙
-		grid[mw*(mh-1)+x] = '#' // 底行全墙
+		grid[x] = '#'           // top row all walls
+		grid[mw*(mh-1)+x] = '#' // bottom row all walls
 	}
 	for y := 0; y < mh; y++ {
 		grid[y*mw] = '#'
@@ -575,40 +575,40 @@ func TestMinimapMediaMarkerAndAutoWall(t *testing.T) {
 	player.y = py
 	defer func() { player = oldPlayer }()
 
-	// 就近找墙：环搜应命中顶行 (5,0) 一类的墙
+	// nearest-wall ring search should hit a top-row wall such as (5,0)
 	wx, wy, ok := nearbyWallCell()
 	if !ok {
-		t.Fatalf("nearbyWallCell 应找到墙")
+		t.Fatalf("nearbyWallCell should find a wall")
 	}
 	if !gameMap.isWall(wx, wy) {
-		t.Fatalf("找到的格子 (%d,%d) 不是墙", wx, wy)
+		t.Fatalf("found cell (%d,%d) is not a wall", wx, wy)
 	}
 
-	// 在玩家上方顶行附近放一扇视频与一张图，验证小地图都显示 I
+	// Place a video and a pattern near the top row above the player and verify the minimap shows I for both
 	videos = append(videos, Video{X: 5, Y: 3, Frames: []WallImage{makeWallImage([]string{"V1"}, 5, 3), makeWallImage([]string{"V2"}, 5, 3)}, Playing: true})
 
 	ensureBuffers(60, 30)
 	rh, rw := 30/2, 60/2
 
 	drawMinimap(60, 30)
-	// map 坐标 (5,3) → 屏幕 (rw/2+0, rh/2-2)
+	// map coordinate (5,3) maps to screen (rw/2+0, rh/2-2)
 	sx := rw/2 + int(5-px)
 	sy := rh/2 + int(3-py)
 	if rows[sy][sx] != 'I' {
-		t.Fatalf("视频墙小地图应显示 I，实际 %q at (%d,%d)", rows[sy][sx], sx, sy)
+		t.Fatalf("video wall should show I on the minimap，got %q at (%d,%d)", rows[sy][sx], sx, sy)
 	}
 
-	// 再贴一张静态图到 (6,3)，也应是 I
+	// paste a static pattern at (6,3); it should also show I
 	wallImages = append(wallImages, makeWallImage([]string{"IMG"}, 6, 3))
 	drawMinimap(60, 30)
 	sx2 := rw/2 + int(6-px)
 	if rows[rh/2+int(3-py)][sx2] != 'I' {
-		t.Fatalf("图片墙小地图应显示 I，实际 %q", rows[rh/2+int(3-py)][sx2])
+		t.Fatalf("image wall should show I on the minimap，got %q", rows[rh/2+int(3-py)][sx2])
 	}
-	// 没有贴内容的顶行墙仍是 #
+	// a plain top-row wall remains #
 	sy3 := rh/2 + int(0-py) // map (5,0)
 	if rows[sy3][rw/2] != '#' {
-		t.Fatalf("普通墙小地图应显示 #，实际 %q at (%d,%d)", rows[sy3][rw/2], rw/2, sy3)
+		t.Fatalf("plain wall should show # on the minimap，got %q at (%d,%d)", rows[sy3][rw/2], rw/2, sy3)
 	}
 }
 
@@ -619,7 +619,7 @@ func TestCmdKeySpaceIsTyped(t *testing.T) {
 	ui.out = nil
 	handleCmdKey(0, keyboard.KeySpace)
 	if string(ui.buf) != " " {
-		t.Fatalf("空格键应输入空格，实际 %q", string(ui.buf))
+		t.Fatalf("the space key should input a space，got %q", string(ui.buf))
 	}
 	ui.out = make([]string, 10)
 	for i := range ui.out {
@@ -629,11 +629,11 @@ func TestCmdKeySpaceIsTyped(t *testing.T) {
 	ui.scroll = 0
 	handleCmdKey(0, keyboard.KeyCtrlU)
 	if ui.scroll == 0 {
-		t.Fatalf("Ctrl+U 应以 Key 通道滚动，scroll=%d", ui.scroll)
+		t.Fatalf("Ctrl+U should scroll up，scroll=%d", ui.scroll)
 	}
 	handleCmdKey(0, keyboard.KeyCtrlD)
 	if ui.scroll != 0 {
-		t.Fatalf("Ctrl+D 应下滚回底部")
+		t.Fatalf("Ctrl+D should scroll back to the bottom")
 	}
 	ui.active = false
 	ui.buf = ui.buf[:0]
@@ -651,12 +651,12 @@ func TestJump(t *testing.T) {
 		}
 	}
 	if maxH < 0.3 {
-		t.Errorf("跳跃高度应至少 0.3，实际 %.3f", maxH)
+		t.Errorf("jump height should be at least 0.3，got %.3f", maxH)
 	}
 	if player.jumpY != 0 || player.jumpV != 0 {
-		t.Errorf("跳跃应落回地面，实际 jumpY=%.3f jumpV=%.3f", player.jumpY, player.jumpV)
+		t.Errorf("jump should land back on the ground，got jumpY=%.3f jumpV=%.3f", player.jumpY, player.jumpV)
 	}
 	if player.x != px {
-		t.Errorf("跳跃不应改变水平位置")
+		t.Errorf("jump should not change horizontal position")
 	}
 }

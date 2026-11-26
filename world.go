@@ -9,7 +9,7 @@ import (
 	"github.com/eiannone/keyboard"
 )
 
-// ---- 门 ----
+// ---- door ----
 
 type Door struct {
 	X, Y int
@@ -17,7 +17,7 @@ type Door struct {
 }
 
 var doors []Door
-var doorBlock []byte // 0=空地/已开门，1=关闭的门（挡射线与移动）
+var doorBlock []byte
 
 func doorIdxAt(x, y int) int {
 	for i := range doors {
@@ -42,7 +42,6 @@ func isBlocked(x, y int) bool {
 	return closedDoorAt(x, y)
 }
 
-// rebuildDoorBlock 每帧重建关门遮挡表（门数量少，一次线性扫描即可）
 func rebuildDoorBlock() {
 	if len(doorBlock) != len(gameMap.grid) {
 		doorBlock = make([]byte, len(gameMap.grid))
@@ -71,7 +70,6 @@ func frontCell() (int, int, bool) {
 	return fx, fy, true
 }
 
-// nearbyWallCell 从玩家位置向外按环搜索最近的一面墙（缺省落点用）
 func nearbyWallCell() (int, int, bool) {
 	px, py := int(player.x), int(player.y)
 	g := gameMap
@@ -79,17 +77,17 @@ func nearbyWallCell() (int, int, bool) {
 		for dy := -r; dy <= r; dy++ {
 			for dx := -r; dx <= r; dx++ {
 				if absInt(dx) != r && absInt(dy) != r {
-					continue // 只扫当前环，先近后远
+					continue
 				}
 				x, y := px+dx, py+dy
 				if x < 0 || y < 0 || x >= g.width || y >= g.height {
 					continue
 				}
 				if _, _, im := imgLinkAt(x, y); im != nil {
-					continue // 已被贴图的墙优先留给下一面
+					continue
 				}
 				if len(g.egg) == len(g.grid) && g.egg[y*g.width+x] != 0 {
-					continue // 彩蛋墙不覆盖
+					continue // egg wallnotcover
 				}
 				if g.grid[y*g.width+x] == '#' {
 					return x, y, true
@@ -111,31 +109,29 @@ func removeDoorAt(x, y int) {
 
 func placeDoor(x, y int) (string, int) {
 	if gameMap.isWall(x, y) {
-		return fmt.Sprintf("(%d,%d) 是墙，不能放门", x, y), 1
+		return fmt.Sprintf("(%d,%d) is a wall; cannot place a door", x, y), 1
 	}
 	if doorIdxAt(x, y) >= 0 {
-		return fmt.Sprintf("(%d,%d) 已有一扇门", x, y), 1
+		return fmt.Sprintf("(%d,%d) already has a door", x, y), 1
 	}
 	doors = append(doors, Door{X: x, Y: y})
-	return fmt.Sprintf("门已放置在 (%d,%d)", x, y), 0
+	return fmt.Sprintf("Door placed at (%d,%d)", x, y), 0
 }
 
 func doorListText() string {
 	if len(doors) == 0 {
-		return "没有任何门"
+		return "No doors"
 	}
 	var out []string
 	for i, d := range doors {
-		state := "开"
+		state := "OPEN"
 		if !d.Open {
-			state = "关"
+			state = "CLOSED"
 		}
-		out = append(out, fmt.Sprintf("#%d 门 (%d,%d) %s", i, d.X, d.Y, state))
+		out = append(out, fmt.Sprintf("#%d door (%d,%d) %s", i, d.X, d.Y, state))
 	}
 	return strings.Join(out, "\n")
 }
-
-// ---- 楼层与书签 ----
 
 var currentFloor = 1
 
@@ -165,7 +161,7 @@ func enterFloor(f int) {
 	player.y = float64(gameMap.startY) + 0.5
 }
 
-// ---- 编辑模式 ----
+// ---- editmode ----
 
 var editMode bool
 var curX, curY int
@@ -177,13 +173,12 @@ func setEditMode(on bool) string {
 	if on {
 		editMode = true
 		curX, curY = int(player.x), int(player.y)
-		return "已进入编辑模式：2/8/4/6或方向键移动  0空地 1墙 空格切换 D门 G抓 P放 Q退出"
+		return "Edit mode: 2/8/4/6 or arrows move cursor, 0 empty, 1 wall, Space toggle, D door, G grab, P place, Q quit"
 	}
 	editMode = false
-	return "已退出编辑模式"
+	return "Left edit mode"
 }
 
-// handleEditKey 编辑模式下处理按键，返回 true 表示已消费
 func handleEditKey(char rune, key keyboard.Key) bool {
 	switch {
 	case key == keyboard.KeyArrowUp || char == '8':
@@ -208,7 +203,7 @@ func handleEditKey(char rune, key keyboard.Key) bool {
 		return true
 	case char == 'Q' || char == 'q' || key == keyboard.KeyEsc || char == 27:
 		setEditMode(false)
-		setStatus("已退出编辑模式")
+		setStatus("Left edit mode")
 		return true
 	case char == ' ' || key == keyboard.KeySpace:
 		i := curY*gameMap.width + curX
@@ -234,7 +229,7 @@ func handleEditKey(char rune, key keyboard.Key) bool {
 		grabbedCell = gameMap.grid[curY*gameMap.width+curX]
 		grabDoorID = doorIdxAt(curX, curY)
 		grabbedDoor = grabDoorID >= 0
-		setStatus(fmt.Sprintf("抓手: %q (%s)", grabbedCell, map[bool]string{true: "含门", false: "无门"}[grabbedDoor]))
+		setStatus(fmt.Sprintf("Grabbed: %q (%s)", grabbedCell, map[bool]string{true: "with door", false: "no door"}[grabbedDoor]))
 		return true
 	case char == 'P' || char == 'p':
 		gameMap.grid[curY*gameMap.width+curX] = grabbedCell
@@ -245,7 +240,7 @@ func handleEditKey(char rune, key keyboard.Key) bool {
 				doors[i].Open = doors[grabDoorID].Open
 			}
 		}
-		setStatus("已放置")
+		setStatus("Placed")
 		return true
 	case key == keyboard.KeyEnter:
 		return true
@@ -253,14 +248,14 @@ func handleEditKey(char rune, key keyboard.Key) bool {
 	return false
 }
 
-// ---- 命令 ----
+// ---- command ----
 
 func cmdDoor(args []string) (string, int) {
 	if len(args) == 0 {
 		if x, y, ok := frontCell(); ok {
 			return placeDoor(x, y)
 		}
-		return "面前没有可放置的位置", 1
+		return "No position ahead to place", 1
 	}
 	switch args[0] {
 	case "open":
@@ -272,16 +267,16 @@ func cmdDoor(args []string) (string, int) {
 					n++
 				}
 			}
-			return fmt.Sprintf("已打开 %d 扇门", n), 0
+			return fmt.Sprintf("Opened %d doors", n), 0
 		}
 		if x, y, ok := frontCell(); ok {
 			if i := doorIdxAt(x, y); i >= 0 {
 				doors[i].Open = true
-				return fmt.Sprintf("门 #%d (%d,%d) 已打开", i, x, y), 0
+				return fmt.Sprintf("Door #%d (%d,%d) opened", i, x, y), 0
 			}
-			return fmt.Sprintf("面前 (%d,%d) 没有门", x, y), 1
+			return fmt.Sprintf("No door ahead at (%d,%d)", x, y), 1
 		}
-		return "面前没有位置", 1
+		return "No position ahead", 1
 	case "close":
 		if len(args) > 1 && args[1] == "all" {
 			n := 0
@@ -291,16 +286,16 @@ func cmdDoor(args []string) (string, int) {
 					n++
 				}
 			}
-			return fmt.Sprintf("已关闭 %d 扇门", n), 0
+			return fmt.Sprintf("Closed %d doors", n), 0
 		}
 		if x, y, ok := frontCell(); ok {
 			if i := doorIdxAt(x, y); i >= 0 {
 				doors[i].Open = false
-				return fmt.Sprintf("门 #%d (%d,%d) 已关闭", i, x, y), 0
+				return fmt.Sprintf("Door #%d (%d,%d) closed", i, x, y), 0
 			}
-			return fmt.Sprintf("面前 (%d,%d) 没有门", x, y), 1
+			return fmt.Sprintf("No door ahead at (%d,%d)", x, y), 1
 		}
-		return "面前没有位置", 1
+		return "No position ahead", 1
 	case "list":
 		return doorListText(), 0
 	default:
@@ -310,39 +305,39 @@ func cmdDoor(args []string) (string, int) {
 			if err1 == nil && err2 == nil {
 				return placeDoor(x, y)
 			}
-			return "坐标必须是整数", 1
+			return "Coordinates must be integers", 1
 		}
-		return "用法: door [x y | open|close [all] | list]", 1
+		return "Usage: door [x y | open|close [all] | list]", 1
 	}
 }
 
 func cmdBookmark(args []string) (string, int) {
 	name := strings.ToLower(strings.Join(args, "_"))
 	if name == "" {
-		name = fmt.Sprintf("点%d", len(bookmarks)+1)
+		name = fmt.Sprintf("point%d", len(bookmarks)+1)
 	}
 	for i := range bookmarks {
 		if bookmarks[i].Name == name {
 			bookmarks[i].X, bookmarks[i].Y = player.x, player.y
 			bookmarks[i].Floor = currentFloor
 			bookmarks[i].Seed = gameMap.seed
-			return fmt.Sprintf("书签 %s 已更新到 (%d,%d) 楼层%d", name, int(player.x), int(player.y), currentFloor), 0
+			return fmt.Sprintf("Bookmark %s updated to (%d,%d) floor%d", name, int(player.x), int(player.y), currentFloor), 0
 		}
 	}
 	bookmarks = append(bookmarks, bookmark{Name: name, X: player.x, Y: player.y, Floor: currentFloor, Seed: gameMap.seed})
-	return fmt.Sprintf("书签 %s 已记录 (%d,%d) 楼层%d", name, int(player.x), int(player.y), currentFloor), 0
+	return fmt.Sprintf("Bookmark %s saved at (%d,%d) floor%d", name, int(player.x), int(player.y), currentFloor), 0
 }
 
 func cmdGoto(args []string) (string, int) {
 	if len(args) < 1 {
 		if len(bookmarks) == 0 {
-			return "还没有书签（用 bookmark [名称] 添加当前位置）", 0
+			return "No bookmarks yet (use bookmark [name] to save current position)", 0
 		}
 		var names []string
 		for _, b := range bookmarks {
-			names = append(names, fmt.Sprintf("%s:%d楼", b.Name, b.Floor))
+			names = append(names, fmt.Sprintf("%s:floor%d", b.Name, b.Floor))
 		}
-		return "书签: " + strings.Join(names, ","), 0
+		return "Bookmarks: " + strings.Join(names, ","), 0
 	}
 	name := strings.ToLower(strings.Join(args, "_"))
 	for _, b := range bookmarks {
@@ -360,9 +355,9 @@ func cmdGoto(args []string) (string, int) {
 			doors = nil
 		}
 		player.x, player.y = b.X, b.Y
-		return fmt.Sprintf("已传送到书签 %s (楼层%d)", name, currentFloor), 0
+		return fmt.Sprintf("Teleported to bookmark %s (floor%d)", name, currentFloor), 0
 	}
-	return fmt.Sprintf("没有书签 %s", name), 1
+	return fmt.Sprintf("No bookmark %s", name), 1
 }
 
 func cmdElevator(args []string) (string, int) {
@@ -370,19 +365,19 @@ func cmdElevator(args []string) (string, int) {
 	if len(args) > 0 {
 		switch {
 		case strings.EqualFold(args[0], "list"):
-			return "每层迷宫种子固定，可稳定重现", 0
+			return "Floor maze seed is fixed and reproducible", 0
 		case strings.EqualFold(args[0], "home"):
 			f = 1
 		default:
 			if n, err := strconv.Atoi(args[0]); err == nil && n >= 1 {
 				f = n
 			} else {
-				return "用法: elevator [楼层|home|list]", 1
+				return "Usage: elevator [floor|home|list]", 1
 			}
 		}
 	}
 	enterFloor(f)
-	return fmt.Sprintf("电梯到达楼层 %d", currentFloor), 0
+	return fmt.Sprintf("Elevator arrived at floor %d", currentFloor), 0
 }
 
 func cmdEdit(args []string) (string, int) {
@@ -392,7 +387,6 @@ func cmdEdit(args []string) (string, int) {
 	return setEditMode(true), 0
 }
 
-// drawEditWindow 编辑模式：左上 1/4 显示光标附近的 2D 网格
 func drawEditWindow(w, h int) {
 	rw, rh := w/2, h/2
 	if rw < 8 || rh < 8 {
@@ -432,7 +426,7 @@ func drawEditWindow(w, h int) {
 		}
 	}
 	rows[rh/2][rw/2] = '@'
-	legend := "编辑窗口 光标@ 门D 用 2/8/4/6 或方向键移动"
+	legend := "Edit view  cursor@ doorD  move with 2/8/4/6 or arrows"
 	if rh > 1 && rw > 2 {
 		r := rows[1]
 		for i := 1; i < rw-1 && i-1 < len(legend); i++ {
@@ -462,18 +456,18 @@ func editTarget(args []string) (int, int, bool) {
 func cmdGrab(args []string) (string, int) {
 	x, y, ok := editTarget(args)
 	if !ok {
-		return "用法: grab [x y]（缺省用编辑光标）", 1
+		return "Usage: grab [x y] (default: edit cursor)", 1
 	}
 	grabbedCell = gameMap.grid[y*gameMap.width+x]
 	grabDoorID = doorIdxAt(x, y)
 	grabbedDoor = grabDoorID >= 0
-	return fmt.Sprintf("已抓起 %q (%d,%d) %s", grabbedCell, x, y, map[bool]string{true: "含门", false: "无门"}[grabbedDoor]), 0
+	return fmt.Sprintf("Grabbed %q (%d,%d) %s", grabbedCell, x, y, map[bool]string{true: "with door", false: "no door"}[grabbedDoor]), 0
 }
 
 func cmdPlace(args []string) (string, int) {
 	x, y, ok := editTarget(args)
 	if !ok {
-		return "用法: place [x y]（缺省用编辑光标）", 1
+		return "Usage: place [x y] (default: edit cursor)", 1
 	}
 	i := y*gameMap.width + x
 	gameMap.grid[i] = grabbedCell
@@ -484,7 +478,7 @@ func cmdPlace(args []string) (string, int) {
 		if j := doorIdxAt(x, y); j >= 0 && grabDoorID >= 0 && grabDoorID < len(doors) {
 			doors[j].Open = doors[grabDoorID].Open
 		}
-		note = "（含门）"
+		note = " (with door)"
 	}
-	return fmt.Sprintf("已放置 %q 到 (%d,%d)%s", grabbedCell, x, y, note), 0
+	return fmt.Sprintf("Placed %q at (%d,%d)%s", grabbedCell, x, y, note), 0
 }
