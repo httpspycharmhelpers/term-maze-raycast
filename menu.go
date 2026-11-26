@@ -21,6 +21,8 @@ const (
 	menuLoad
 	menuNewWorld
 	menuMods
+	menuSaveManager
+	menuSaveAction
 	menuHelp
 	menuConfirm
 )
@@ -28,11 +30,12 @@ const (
 var newWorldSizes = []int{101, 301, 501, 1001, 2001}
 
 type menuState struct {
-	mode   menuMode
-	prev   menuMode
-	cursor int
-	note   string
-	saves  []string
+	mode         menuMode
+	prev         menuMode
+	cursor       int
+	note         string
+	saves        []string
+	selectedSave string
 }
 
 var menu menuState
@@ -88,9 +91,9 @@ func listSaves() []string {
 func menuItems() []string {
 	switch menu.mode {
 	case menuStart:
-		return []string{"Start Game", "New World", "Load Save", "Settings", "Mods", "Help", "Quit"}
+		return []string{"Start Game", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
 	case menuPause:
-		return []string{"Resume", "Save Game", "New World", "Load Save", "Settings", "Mods", "Help", "Quit"}
+		return []string{"Resume", "Save Game", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
 	case menuSettings:
 		onOff := "OFF"
 		if settings.showMinimap {
@@ -116,6 +119,17 @@ func menuItems() []string {
 			items = append(items, filepath.Base(p))
 		}
 		return append(items, "Back")
+	case menuSaveManager:
+		if len(menu.saves) == 0 {
+			return []string{"(no saves)", "Back"}
+		}
+		items := make([]string, 0, len(menu.saves)+1)
+		for _, p := range menu.saves {
+			items = append(items, filepath.Base(p))
+		}
+		return append(items, "Back")
+	case menuSaveAction:
+		return []string{"Copy to .bak", "Rename", "Delete", "Back"}
 	case menuMods:
 		items := []string{}
 		for _, m := range installedMods {
@@ -123,7 +137,8 @@ func menuItems() []string {
 			if m.Enabled {
 				state = "ON"
 			}
-			items = append(items, fmt.Sprintf("%s [%s]", m.ID, state))
+			items = append(items, fmt.Sprintf("%s [%s] %s v%s by %s deps:%s", m.ID, state,
+				blankDash(m.Name), blankDash(m.Version), blankDash(m.Author), blankDash(m.Depends)))
 		}
 		if len(items) == 0 {
 			items = append(items, "(no mods)")
@@ -218,8 +233,10 @@ func menuActivate() {
 		case 4:
 			openSub(menuMods)
 		case 5:
-			openSub(menuHelp)
+			openSub(menuSaveManager)
 		case 6:
+			openSub(menuHelp)
+		case 7:
 			openSub(menuConfirm)
 		}
 	case menuPause:
@@ -238,9 +255,51 @@ func menuActivate() {
 		case 5:
 			openSub(menuMods)
 		case 6:
-			openSub(menuHelp)
+			openSub(menuSaveManager)
 		case 7:
+			openSub(menuHelp)
+		case 8:
 			openSub(menuConfirm)
+		}
+	case menuSaveManager:
+		if menu.cursor >= len(menu.saves) {
+			menuBack()
+			return
+		}
+		menu.selectedSave = menu.saves[menu.cursor]
+		openSub(menuSaveAction)
+	case menuSaveAction:
+		switch menu.cursor {
+		case 0:
+			src := menu.selectedSave
+			dst := src + ".bak"
+			if data, err := os.ReadFile(src); err == nil {
+				if err := os.WriteFile(dst, data, 0o644); err == nil {
+					menu.note = "Copied to " + filepath.Base(dst)
+				} else {
+					menu.note = "Copy failed: " + err.Error()
+				}
+			} else {
+				menu.note = "Copy failed: " + err.Error()
+			}
+		case 1:
+			name := filepath.Base(menu.selectedSave)
+			ui.buf = []rune("rename " + name + " ")
+			ui.active = true
+			ui.closing = false
+			ui.openT = time.Now()
+			ui.histIdx = len(ui.hist)
+			closeMenu()
+		case 2:
+			if err := os.Remove(menu.selectedSave); err != nil {
+				menu.note = "Delete failed: " + err.Error()
+			} else {
+				menu.saves = listSaves()
+				menu.cursor = 0
+				menu.note = "Deleted " + filepath.Base(menu.selectedSave)
+			}
+		case 3:
+			menuBack()
 		}
 	case menuMods:
 		if menu.cursor >= len(installedMods) {
@@ -315,6 +374,10 @@ func menuTitle() string {
 		return "NEW WORLD"
 	case menuMods:
 		return "MODS"
+	case menuSaveManager:
+		return "SAVE MANAGER"
+	case menuSaveAction:
+		return "SAVE ACTIONS"
 	case menuHelp:
 		return "HELP & CONTROLS"
 	case menuConfirm:

@@ -78,3 +78,20 @@ func mathAbsDiff(a, b float64) float64 {
 	}
 	return b - a
 }
+
+func TestRenameSave(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if out, code := cmdSave([]string{"oldname"}); code != 0 {
+		t.Fatalf("save failed: %s", out)
+	}
+	if out, code := cmdRename([]string{"oldname", "newname"}); code != 0 {
+		t.Fatalf("rename failed: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "oldname.rmap")); err == nil {
+		t.Fatal("old file still exists")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "newname.rmap")); err != nil {
+		t.Fatalf("new file missing: %v", err)
+	}
+}

@@ -49,7 +49,11 @@ func interactEggWall() {
 	}
 	gameMap.eggClaimed[idx] = 1
 	shards[currentFloor-1] = true
-	setStatus(fmt.Sprintf("Shard %d/%d found on floor %d!", shardProgress(), shardCount, currentFloor))
+	msg := fmt.Sprintf("Shard %d/%d found on floor %d!", shardProgress(), shardCount, currentFloor)
+	if shardProgress() == shardCount {
+		msg += " ALL SHARDS FOUND - maze master!"
+	}
+	setStatus(msg)
 }
 
 func onStair() {

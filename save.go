@@ -217,6 +217,33 @@ func cmdLoad(args []string) (string, int) {
 	return loadSaveFromPath(p)
 }
 
+func cmdRename(args []string) (string, int) {
+	if len(args) < 2 {
+		return "用法: rename <旧存档名> <新存档名>", 1
+	}
+	oldPath, err := savePath(args[0])
+	if err != nil {
+		return err.Error(), 1
+	}
+	newPath, err := savePath(args[1])
+	if err != nil {
+		return err.Error(), 1
+	}
+	if oldPath == newPath {
+		return "新旧存档名相同", 1
+	}
+	if _, err := os.Stat(oldPath); err != nil {
+		return "存档不存在: " + args[0], 1
+	}
+	if _, err := os.Stat(newPath); err == nil {
+		return "目标存档已存在: " + args[1], 1
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return "重命名失败: " + err.Error(), 1
+	}
+	return fmt.Sprintf("已重命名为 %s", filepath.Base(newPath)), 0
+}
+
 // resolveStartupSavePath 解析 -s/--save 的启动存档路径（支持 ~/ 与省略 .rmap）
 func resolveStartupSavePath(arg string) (string, error) {
 	arg = strings.TrimSpace(arg)

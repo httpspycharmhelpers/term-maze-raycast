@@ -298,6 +298,7 @@ var builtins = map[string]builtinFunc{
 	"space":     cmdSpace,
 	"save":      cmdSave,
 	"load":      cmdLoad,
+	"rename":    cmdRename,
 	"file":      cmdFile,
 	"door":      cmdDoor,
 	"bookmark":  cmdBookmark,
@@ -363,8 +364,8 @@ func dirText(a float64) string {
 }
 
 func cmdWhere(_ []string) (string, int) {
-	return fmt.Sprintf("位置 (%d,%d)  楼层 %d  朝向 %s (%.1f°)  俯仰 %.2f  高度 %.2f  视野 %.2f",
-		int(player.x), int(player.y), currentFloor, dirText(player.angle), player.angle*180/math.Pi,
+	return fmt.Sprintf("位置 (%d,%d)  楼层 %d  碎片 %d/%d  朝向 %s (%.1f°)  俯仰 %.2f  高度 %.2f  视野 %.2f",
+		int(player.x), int(player.y), currentFloor, shardProgress(), shardCount, dirText(player.angle), player.angle*180/math.Pi,
 		player.pitch, player.camHeight, settings.FOV), 0
 }
 
