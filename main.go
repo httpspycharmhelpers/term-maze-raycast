@@ -97,6 +97,7 @@ func main() {
 		player.init(float64(gameMap.startX), float64(gameMap.startY))
 	}
 	setStatus(status)
+	openMenu(menuStart)
 
 	go player.move()
 
@@ -148,11 +149,13 @@ func main() {
 			dt = 0.05
 		}
 		lastFrame = now
-		updatePlayer(dt)
+		if menu.mode == menuOff {
+			updatePlayer(dt)
+		}
 
 		// 增量绘屏 + 重绘节流：画面无变化时不写任何字节；有变化也最多 ~40fps
 		// 命令面板滑入/滑出动画期间不节流，保证收放平滑
-		if ui.active || ui.closing || time.Since(lastDraw) >= settings.drawInterval {
+		if menu.mode != menuOff || ui.active || ui.closing || time.Since(lastDraw) >= settings.drawInterval {
 			render()
 			lastDraw = time.Now()
 		}
@@ -366,6 +369,7 @@ func render() {
 		drawStatus(w, h)
 	}
 	drawCmdPanel(w, h)
+	drawMenu(w, h)
 
 	frameBuf = frameBuf[:0]
 	if resized {

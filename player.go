@@ -163,20 +163,17 @@ func (player *Player) move() {
 			}
 		}
 
+		if menu.mode != menuOff {
+			handleMenuKey(char, keyCode)
+			continue
+		}
+
 		switch char {
 		case 'q':
-			fmt.Println("Exiting...")
-			exitChan <- true
-			return
+			openMenu(menuConfirm)
 
 		case '\x1b':
-			if settings.showMinimap {
-				settings.showMinimap = false
-			} else {
-				fmt.Println("Exiting...")
-				exitChan <- true
-				return
-			}
+			openMenu(menuPause)
 
 		case '/':
 			ui.buf = ui.buf[:0]
