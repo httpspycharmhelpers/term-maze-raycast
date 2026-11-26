@@ -488,6 +488,11 @@ func drawMinimap(w, h int) {
 				rows[y][x] = ' '
 				continue
 			}
+			idx := mapy*mw + mapx
+			if len(gameMap.explored) == len(grid) && gameMap.explored[idx] == 0 {
+				rows[y][x] = ' '
+				continue
+			}
 			if doorIdxAt(mapx, mapy) >= 0 {
 				rows[y][x] = 'D'
 				continue

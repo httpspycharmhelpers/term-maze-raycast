@@ -9,9 +9,9 @@ import (
 )
 
 type Map struct {
-	width  int
-	height int
-	grid   []byte
+	width      int
+	height     int
+	grid       []byte
 	seed       int64
 	egg        []int  // 彩蛋墙：0=普通墙，1+ = eggPatterns 索引
 	eggClaimed []byte // 彩蛋墙是否已搜过
@@ -168,13 +168,13 @@ func (m *Map) regenSeed(size int, seed int64) {
 	}
 
 	m.grid = grid
-	// 约 9% 墙格随机变成彩蛋花纹墙（推测用 rng 保证与迷宫同源、可复现）
-	m.fillEggs(rng)
 	m.startX, m.startY = 1, 1
 	// 开局通道：确定性地挖开出生点北、东两侧，
 	// 让玩家每次开局都能立刻前进/右移，不会顶着墙面抱怨“动不了”
 	grid[m.startY*m.width+(m.startX+1)] = ' '
 	grid[(m.startY+1)*m.width+m.startX] = ' '
+	// 约 9% 墙格随机变成彩蛋花纹墙（推测用 rng 保证与迷宫同源、可复现）
+	m.fillEggs(rng)
 	m.explored = make([]byte, len(grid))
 	m.eggClaimed = make([]byte, len(grid))
 	m.placeStair(rng)

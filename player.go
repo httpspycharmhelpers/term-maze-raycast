@@ -124,7 +124,20 @@ func updatePlayer(dt float64) {
 	if cx >= 0 && cx < gameMap.width && cy >= 0 && cy < gameMap.height {
 		idx := cy*gameMap.width + cx
 		if len(gameMap.explored) == len(gameMap.grid) {
-			gameMap.explored[idx] = 1
+			const radius = 5
+			for dy := -radius; dy <= radius; dy++ {
+				ey := cy + dy
+				if ey < 0 || ey >= gameMap.height {
+					continue
+				}
+				for dx := -radius; dx <= radius; dx++ {
+					ex := cx + dx
+					if ex < 0 || ex >= gameMap.width {
+						continue
+					}
+					gameMap.explored[ey*gameMap.width+ex] = 1
+				}
+			}
 		}
 		if gameMap.grid[idx] == 'S' {
 			onStair()
