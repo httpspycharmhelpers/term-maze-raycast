@@ -134,6 +134,9 @@ func savePath(name string) (string, error) {
 }
 
 func cmdSave(args []string) (string, int) {
+	if gameMap.infinite {
+		return "Infinite worlds cannot be saved as RAMAP v0x04; switch to a finite world first", 1
+	}
 	p, err := savePath(joinArgs(args))
 	if err != nil {
 		return err.Error(), 1
@@ -408,7 +411,6 @@ func loadSaveFromPath(p string) (string, int) {
 	doors = loadedDoors
 	currentFloor = loadedFloor
 	openMode = false
-	doorBlock = nil
 	fmtStr := "Loaded %s (%dx%d floor%d, seed %d)"
 	if m.width == 200 {
 		fmtStr = "Loaded %s (flat %dx%d)"

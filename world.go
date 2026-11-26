@@ -17,7 +17,6 @@ type Door struct {
 }
 
 var doors []Door
-var doorBlock []byte
 
 func doorIdxAt(x, y int) int {
 	for i := range doors {
@@ -42,29 +41,10 @@ func isBlocked(x, y int) bool {
 	return closedDoorAt(x, y)
 }
 
-func rebuildDoorBlock() {
-	if len(doorBlock) != len(gameMap.grid) {
-		doorBlock = make([]byte, len(gameMap.grid))
-	}
-	for i := range doorBlock {
-		doorBlock[i] = 0
-	}
-	for i := range doors {
-		d := &doors[i]
-		if d.Open {
-			continue
-		}
-		idx := d.Y*gameMap.width + d.X
-		if idx >= 0 && idx < len(doorBlock) {
-			doorBlock[idx] = 1
-		}
-	}
-}
-
 func frontCell() (int, int, bool) {
 	fx := int(player.x + math.Sin(player.angle)*0.8)
 	fy := int(player.y + math.Cos(player.angle)*0.8)
-	if fx < 0 || fy < 0 || fx >= gameMap.width || fy >= gameMap.height {
+	if !gameMap.InBounds(fx, fy) {
 		return 0, 0, false
 	}
 	return fx, fy, true
@@ -80,16 +60,16 @@ func nearbyWallCell() (int, int, bool) {
 					continue
 				}
 				x, y := px+dx, py+dy
-				if x < 0 || y < 0 || x >= g.width || y >= g.height {
+				if !g.InBounds(x, y) {
 					continue
 				}
 				if _, _, im := imgLinkAt(x, y); im != nil {
 					continue
 				}
-				if len(g.egg) == len(g.grid) && g.egg[y*g.width+x] != 0 {
-					continue // egg wallnotcover
+				if g.EggAt(x, y) != 0 {
+					continue
 				}
-				if g.grid[y*g.width+x] == '#' {
+				if g.Cell(x, y) == '#' {
 					return x, y, true
 				}
 			}
@@ -149,6 +129,10 @@ func floorSeed(f int) int64 {
 }
 
 func enterFloor(f int) {
+	if gameMap.infinite {
+		currentFloor = f
+		return
+	}
 	mazeBase := mazeSize
 	if mazeBase < 7 {
 		mazeBase = gameMap.width
@@ -182,22 +166,22 @@ func setEditMode(on bool) string {
 func handleEditKey(char rune, key keyboard.Key) bool {
 	switch {
 	case key == keyboard.KeyArrowUp || char == '8':
-		if curY > 0 {
+		if gameMap.infinite || curY > 0 {
 			curY--
 		}
 		return true
 	case key == keyboard.KeyArrowDown || char == '2':
-		if curY < gameMap.height-1 {
+		if gameMap.infinite || curY < gameMap.height-1 {
 			curY++
 		}
 		return true
 	case key == keyboard.KeyArrowLeft || char == '4':
-		if curX > 0 {
+		if gameMap.infinite || curX > 0 {
 			curX--
 		}
 		return true
 	case key == keyboard.KeyArrowRight || char == '6':
-		if curX < gameMap.width-1 {
+		if gameMap.infinite || curX < gameMap.width-1 {
 			curX++
 		}
 		return true
@@ -206,33 +190,32 @@ func handleEditKey(char rune, key keyboard.Key) bool {
 		setStatus("Left edit mode")
 		return true
 	case char == ' ' || key == keyboard.KeySpace:
-		i := curY*gameMap.width + curX
-		if gameMap.grid[i] == '#' {
-			gameMap.grid[i] = ' '
+		if gameMap.Cell(curX, curY) == '#' {
+			gameMap.SetCell(curX, curY, ' ')
 		} else {
-			gameMap.grid[i] = '#'
+			gameMap.SetCell(curX, curY, '#')
 		}
 		removeDoorAt(curX, curY)
 		return true
 	case char == '0':
-		gameMap.grid[curY*gameMap.width+curX] = ' '
+		gameMap.SetCell(curX, curY, ' ')
 		removeDoorAt(curX, curY)
 		return true
 	case char == '1':
-		gameMap.grid[curY*gameMap.width+curX] = '#'
+		gameMap.SetCell(curX, curY, '#')
 		removeDoorAt(curX, curY)
 		return true
 	case char == 'D' || char == 'd':
 		placeDoor(curX, curY)
 		return true
 	case char == 'G' || char == 'g':
-		grabbedCell = gameMap.grid[curY*gameMap.width+curX]
+		grabbedCell = gameMap.Cell(curX, curY)
 		grabDoorID = doorIdxAt(curX, curY)
 		grabbedDoor = grabDoorID >= 0
 		setStatus(fmt.Sprintf("Grabbed: %q (%s)", grabbedCell, map[bool]string{true: "with door", false: "no door"}[grabbedDoor]))
 		return true
 	case char == 'P' || char == 'p':
-		gameMap.grid[curY*gameMap.width+curX] = grabbedCell
+		gameMap.SetCell(curX, curY, grabbedCell)
 		removeDoorAt(curX, curY)
 		if grabbedDoor {
 			placeDoor(curX, curY)
@@ -344,7 +327,7 @@ func cmdGoto(args []string) (string, int) {
 		if b.Name != name {
 			continue
 		}
-		if b.Floor != currentFloor {
+		if b.Floor != currentFloor && !gameMap.infinite {
 			mazeBase := mazeSize
 			if mazeBase < 7 {
 				mazeBase = gameMap.width
@@ -392,8 +375,6 @@ func drawEditWindow(w, h int) {
 	if rw < 8 || rh < 8 {
 		return
 	}
-	mw, mh := gameMap.width, gameMap.height
-	grid := gameMap.grid
 	for y := 0; y < rh; y++ {
 		for x := 0; x < rw; x++ {
 			colorRows[y][x] = 0
@@ -403,7 +384,7 @@ func drawEditWindow(w, h int) {
 			}
 			gx := curX + (x - rw/2)
 			gy := curY + (y - rh/2)
-			if gx < 0 || gx >= mw || gy < 0 || gy >= mh {
+			if !gameMap.InBounds(gx, gy) {
 				rows[y][x] = ' '
 				continue
 			}
@@ -415,9 +396,9 @@ func drawEditWindow(w, h int) {
 				rows[y][x] = 'I'
 				continue
 			}
-			if grid[gy*mw+gx] == '#' {
+			if gameMap.Cell(gx, gy) == '#' {
 				rows[y][x] = '#'
-				if len(gameMap.egg) == len(grid) && gameMap.egg[gy*mw+gx] != 0 {
+				if gameMap.EggAt(gx, gy) != 0 {
 					rows[y][x] = '%'
 				}
 			} else {
@@ -439,7 +420,7 @@ func editTarget(args []string) (int, int, bool) {
 	if len(args) >= 2 {
 		x, err1 := strconv.Atoi(args[0])
 		y, err2 := strconv.Atoi(args[1])
-		if err1 != nil || err2 != nil || x < 0 || y < 0 || x >= gameMap.width || y >= gameMap.height {
+		if err1 != nil || err2 != nil || !gameMap.InBounds(x, y) {
 			return 0, 0, false
 		}
 		return x, y, true
@@ -458,7 +439,7 @@ func cmdGrab(args []string) (string, int) {
 	if !ok {
 		return "Usage: grab [x y] (default: edit cursor)", 1
 	}
-	grabbedCell = gameMap.grid[y*gameMap.width+x]
+	grabbedCell = gameMap.Cell(x, y)
 	grabDoorID = doorIdxAt(x, y)
 	grabbedDoor = grabDoorID >= 0
 	return fmt.Sprintf("Grabbed %q (%d,%d) %s", grabbedCell, x, y, map[bool]string{true: "with door", false: "no door"}[grabbedDoor]), 0
@@ -469,8 +450,7 @@ func cmdPlace(args []string) (string, int) {
 	if !ok {
 		return "Usage: place [x y] (default: edit cursor)", 1
 	}
-	i := y*gameMap.width + x
-	gameMap.grid[i] = grabbedCell
+	gameMap.SetCell(x, y, grabbedCell)
 	removeDoorAt(x, y)
 	note := ""
 	if grabbedDoor {

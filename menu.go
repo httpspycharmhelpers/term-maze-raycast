@@ -27,7 +27,7 @@ const (
 	menuConfirm
 )
 
-var newWorldSizes = []int{101, 301, 501, 1001, 2001}
+var newWorldSizes = []int{101, 301, 501, 1001, 2001, 1000000}
 
 type menuState struct {
 	mode         menuMode
@@ -147,7 +147,11 @@ func menuItems() []string {
 	case menuNewWorld:
 		items := make([]string, 0, len(newWorldSizes)+1)
 		for _, n := range newWorldSizes {
-			items = append(items, fmt.Sprintf("Generate %d x %d", n, n))
+			if n >= 1000000 {
+				items = append(items, "Generate infinite chunked world")
+			} else {
+				items = append(items, fmt.Sprintf("Generate %d x %d", n, n))
+			}
 		}
 		return append(items, "Back")
 	case menuConfirm:
@@ -349,13 +353,24 @@ func menuActivate() {
 
 func menuGenerate(size int) {
 	t0 := time.Now()
-	gameMap.regen(size)
+	if size >= 1000000 {
+		gameMap.regenInfinite(time.Now().UnixNano())
+	} else if size >= 600 {
+		gameMap.regenSeedWithProgress(size, time.Now().UnixNano(), drawProgressBar)
+	} else {
+		gameMap.regen(size)
+	}
 	currentFloor = 1
 	doors = nil
 	openMode = false
 	spinOn = false
 	player.init(float64(gameMap.startX), float64(gameMap.startY))
-	msg := fmt.Sprintf("New world %dx%d, seed %d, %dms", gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds())
+	msg := "New world"
+	if gameMap.infinite {
+		msg = fmt.Sprintf("Infinite chunked world ready, seed %d, %dms", gameMap.seed, time.Since(t0).Milliseconds())
+	} else {
+		msg = fmt.Sprintf("New world %dx%d, seed %d, %dms", gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds())
+	}
 	closeMenu()
 	setStatus(msg)
 }

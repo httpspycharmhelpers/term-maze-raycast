@@ -25,6 +25,7 @@ Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard
 ## Maze and progression
 
 - Huge random maze, default 1001×1001, recursive backtracking; all paths are connected, no sealed-off areas
+- `new infinite` or `new 1000000` switches to a lazy chunked endless world: 64×64 chunks are generated on demand from the seed, with deterministic openings on all four borders so adjacent chunks connect; negative coordinates work; a colorless ASCII progress bar is shown during large finite generation
 - Braiding removes extra walls to create loops
 - One shard per floor, 10 floors total. Face an egg wall and press `E`: each wall has a 3% chance to drop that floor's shard, and can only be searched once. Collect all 10 to complete the main quest
 - The explored area is remembered with fog-of-war and saved in RAMAP
@@ -64,6 +65,7 @@ The start menu offers Start, New World, Load Save, Settings, Mods, Saves, Help a
 
 | Command | Description |
 | --- | --- |
+| new <size\|infinite> | Generate a new maze; 1000000 or `infinite` enables the endless world |
 | help | Show all commands |
 | clear | Clear command history |
 | where | Position, floor, shards, facing, pitch, height, FOV |
@@ -99,7 +101,7 @@ Edit mode keys: `2/8/4/6` or arrows move the cursor, `0` empty, `1` wall, `Space
 
 `RAMAP v0x04` stores: magic + version header, seed, size, floor, player position/angle/pitch/camera height, doors, grid, claimed egg walls, explored fog, shard progress, FOV, wall style, minimap state, egg indices and embedded ASCII media. Older v1/v2 files still load. Header validation rejects invalid saves.
 
-The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete.
+The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete. Infinite worlds cannot be saved as RAMAP v0x04 yet; switch to a finite world first.
 
 ## Mods
 
@@ -126,6 +128,7 @@ BIN=./linux-amd64-term-maze-raycast-1.0.0   # or termux-arm64-...
 $BIN                  # default 1001x1001
 $BIN 600              # 601x601 (odd sizes are normalized)
 $BIN 2000             # larger
+$BIN 1000000          # lazy chunked infinite world
 $BIN -s world         # load ~/world.rmap at startup
 $BIN --save=~/a.rmap  # --save / --save= / -s= / -s<path>
 ```

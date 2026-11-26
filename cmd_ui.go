@@ -264,6 +264,7 @@ var mazeSize int
 type builtinFunc func([]string) (string, int)
 
 var builtins = map[string]builtinFunc{
+	"new":       cmdNewWorld,
 	"help":      cmdHelp,
 	"clear":     cmdClear,
 	"where":     cmdWhere,
@@ -365,8 +366,10 @@ func cmdTP(args []string) (string, int) {
 	if err1 != nil || err2 != nil {
 		return "Coordinates must be integers", 1
 	}
-	if x < 1 || y < 1 || x >= gameMap.width || y >= gameMap.height {
-		return fmt.Sprintf("(%d,%d) outside map %dx%d", x, y, gameMap.width, gameMap.height), 1
+	if !gameMap.infinite {
+		if x < 1 || y < 1 || x >= gameMap.width || y >= gameMap.height {
+			return fmt.Sprintf("(%d,%d) outside map %dx%d", x, y, gameMap.width, gameMap.height), 1
+		}
 	}
 	if gameMap.isWall(x, y) {
 		return fmt.Sprintf("(%d,%d) is a wall", x, y), 1
@@ -457,10 +460,16 @@ func cmdFloorInfo(_ []string) (string, int) {
 	if openMode {
 		return fmt.Sprintf("Floor %d: open flat land (200x200)", currentFloor), 0
 	}
+	if gameMap.infinite {
+		return fmt.Sprintf("Floor %d: infinite chunked maze (seed %d)", currentFloor, gameMap.seed), 0
+	}
 	return fmt.Sprintf("Floor %d: maze (%dx%d, seed %d), all paths connected", currentFloor, gameMap.width, gameMap.height, gameMap.seed), 0
 }
 
 func cmdSpace(args []string) (string, int) {
+	if gameMap.infinite {
+		return "Flat mode is unavailable in infinite worlds", 1
+	}
 	if len(args) > 0 && args[0] == "close" {
 		if !openMode {
 			return "Already in maze mode", 0
@@ -476,4 +485,29 @@ func cmdSpace(args []string) (string, int) {
 	gameMap.makeFlat(200)
 	openMode = true
 	return "Flat mode 200x200 (use 'space close' to return)", 0
+}
+
+func cmdNewWorld(args []string) (string, int) {
+	if len(args) != 1 {
+		return "Usage: new <size|infinite>", 1
+	}
+	size, err := strconv.Atoi(args[0])
+	infinite := args[0] == "infinite" || (err == nil && size >= 1000000)
+	t0 := time.Now()
+	if infinite {
+		gameMap.regenInfinite(time.Now().UnixNano())
+		openMode = false
+		return fmt.Sprintf("Infinite chunked world ready (seed %d, %dms)", gameMap.seed, time.Since(t0).Milliseconds()), 0
+	}
+	if err != nil || size < 7 {
+		return "Size must be an integer >= 7, or infinite", 1
+	}
+	if size >= 600 {
+		gameMap.regenSeedWithProgress(size, time.Now().UnixNano(), drawProgressBar)
+	} else {
+		gameMap.regen(size)
+	}
+	mazeSize = gameMap.width
+	openMode = false
+	return fmt.Sprintf("New world %dx%d, seed %d, %dms", gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds()), 0
 }

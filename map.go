@@ -5,6 +5,7 @@ import (
 	"math/rand"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,9 +23,24 @@ type Map struct {
 
 	startX int
 	startY int
+
+	infinite  bool
+	chunks    map[chunkKey]*chunk
+	chunkSize int
 }
 
 const eggPoolSize = 1024
+
+type GenProgress struct {
+	Phase   string
+	Percent int
+}
+
+func reportGen(cb func(GenProgress), phase string, percent int) {
+	if cb != nil {
+		cb(GenProgress{Phase: phase, Percent: percent})
+	}
+}
 
 func (m *Map) fillEggs(rng *rand.Rand) {
 	m.egg = make([]int, len(m.grid))
@@ -71,6 +87,10 @@ func (m *Map) regen(size int) {
 }
 
 func (m *Map) regenSeed(size int, seed int64) {
+	m.regenSeedWithProgress(size, seed, nil)
+}
+
+func (m *Map) regenSeedWithProgress(size int, seed int64, cb func(GenProgress)) {
 	w, h := size, size
 	if w < 7 {
 		w = 7
@@ -91,6 +111,7 @@ func (m *Map) regenSeed(size int, seed int64) {
 	for i := range grid {
 		grid[i] = '#'
 	}
+	reportGen(cb, "Allocating", 10)
 
 	workers := maxWorkers()
 	if w*h < 600*600 {
@@ -105,6 +126,7 @@ func (m *Map) regenSeed(size int, seed int64) {
 	}
 	per := (roomsX + workers - 1) / workers
 	var wg sync.WaitGroup
+	var carved int64
 	for k := 0; k < workers; k++ {
 		rx0, rx1 := k*per, (k+1)*per
 		if rx1 > roomsX {
@@ -118,9 +140,12 @@ func (m *Map) regenSeed(size int, seed int64) {
 			defer wg.Done()
 			srng := rand.New(rand.NewSource(int64(uint64(m.seed) ^ uint64(k+1)*0x9E3779B97F4A7C15)))
 			carveRooms(grid, w, h, rx0, rx1, srng)
+			n := atomic.AddInt64(&carved, 1)
+			reportGen(cb, "Carving", 10+int(n*45/int64(workers)))
 		}(k, rx0, rx1)
 	}
 	wg.Wait()
+	reportGen(cb, "Carving", 55)
 
 	rng := rand.New(rand.NewSource(m.seed))
 	for k := 1; k < workers; k++ {
@@ -151,15 +176,18 @@ func (m *Map) regenSeed(size int, seed int64) {
 		}
 		grid[idx] = ' '
 	}
+	reportGen(cb, "Opening", 75)
 
 	m.grid = grid
 	m.startX, m.startY = 1, 1
 	grid[m.startY*m.width+(m.startX+1)] = ' '
 	grid[(m.startY+1)*m.width+m.startX] = ' '
 	m.fillEggs(rng)
+	reportGen(cb, "Egg walls", 95)
 	m.explored = make([]byte, len(grid))
 	m.eggClaimed = make([]byte, len(grid))
 	m.placeStair(rng)
+	reportGen(cb, "Ready", 100)
 }
 
 func (m *Map) placeStair(rng *rand.Rand) {
@@ -227,10 +255,7 @@ func carveRooms(grid []byte, w, h, rx0, rx1 int, rng *rand.Rand) {
 }
 
 func (m *Map) isWall(x, y int) bool {
-	if x < 0 || x >= m.width || y < 0 || y >= m.height {
-		return true
-	}
-	return m.grid[y*m.width+x] == '#'
+	return m.Cell(x, y) == '#'
 }
 
 func (m *Map) makeFlat(n int) {

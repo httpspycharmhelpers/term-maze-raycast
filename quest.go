@@ -30,16 +30,11 @@ func interactEggWall() {
 	}
 	tx := int(player.x + math.Sin(player.angle))
 	ty := int(player.y + math.Cos(player.angle))
-	if tx < 0 || tx >= gameMap.width || ty < 0 || ty >= gameMap.height {
+	if !gameMap.InBounds(tx, ty) || gameMap.EggAt(tx, ty) == 0 {
 		setStatus("No egg wall ahead")
 		return
 	}
-	idx := ty*gameMap.width + tx
-	if idx >= len(gameMap.egg) || gameMap.egg[idx] == 0 {
-		setStatus("No egg wall ahead")
-		return
-	}
-	if gameMap.eggClaimed[idx] != 0 {
+	if gameMap.ClaimedAt(tx, ty) != 0 {
 		setStatus("This wall was already searched")
 		return
 	}
@@ -47,7 +42,7 @@ func interactEggWall() {
 		setStatus(fmt.Sprintf("Nothing in this wall... (%d/%d shards)", shardProgress(), shardCount))
 		return
 	}
-	gameMap.eggClaimed[idx] = 1
+	gameMap.SetClaimed(tx, ty, 1)
 	shards[currentFloor-1] = true
 	msg := fmt.Sprintf("Shard %d/%d found on floor %d!", shardProgress(), shardCount, currentFloor)
 	if shardProgress() == shardCount {

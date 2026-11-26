@@ -116,25 +116,18 @@ func updatePlayer(dt float64) {
 	}
 
 	cx, cy := int(player.x), int(player.y)
-	if cx >= 0 && cx < gameMap.width && cy >= 0 && cy < gameMap.height {
-		idx := cy*gameMap.width + cx
-		if len(gameMap.explored) == len(gameMap.grid) {
-			const radius = 5
-			for dy := -radius; dy <= radius; dy++ {
-				ey := cy + dy
-				if ey < 0 || ey >= gameMap.height {
-					continue
-				}
-				for dx := -radius; dx <= radius; dx++ {
-					ex := cx + dx
-					if ex < 0 || ex >= gameMap.width {
-						continue
-					}
-					gameMap.explored[ey*gameMap.width+ex] = 1
+	if gameMap.InBounds(cx, cy) {
+		const radius = 5
+		for dy := -radius; dy <= radius; dy++ {
+			ey := cy + dy
+			for dx := -radius; dx <= radius; dx++ {
+				ex := cx + dx
+				if gameMap.InBounds(ex, ey) {
+					gameMap.SetExplored(ex, ey, 1)
 				}
 			}
 		}
-		if gameMap.grid[idx] == 'S' {
+		if gameMap.Cell(cx, cy) == 'S' {
 			onStair()
 		}
 	}

@@ -83,9 +83,18 @@ func main() {
 		status = out
 	} else {
 		t0 := time.Now()
-		gameMap.regen(size)
-		genMs := time.Since(t0).Milliseconds()
-		status = fmt.Sprintf("[%s/%d cores] Maze %dx%d generated in %dms  Keys: 2 fwd 8 back 4/6 strafe 1/3 turn 5/0 height 7/9 pitch +/- FOV %% minimap q quit", platformName(), maxWorkers(), gameMap.width, gameMap.height, genMs)
+		if size >= 1000000 {
+			gameMap.regenInfinite(time.Now().UnixNano())
+			status = fmt.Sprintf("[%s/%d cores] Infinite chunked world ready in %dms  Keys: 2 fwd 8 back 4/6 strafe 1/3 turn 5/0 height 7/9 pitch +/- FOV %% minimap q quit", platformName(), maxWorkers(), time.Since(t0).Milliseconds())
+		} else {
+			if size >= 600 {
+				gameMap.regenSeedWithProgress(size, time.Now().UnixNano(), drawProgressBar)
+			} else {
+				gameMap.regen(size)
+			}
+			genMs := time.Since(t0).Milliseconds()
+			status = fmt.Sprintf("[%s/%d cores] Maze %dx%d generated in %dms  Keys: 2 fwd 8 back 4/6 strafe 1/3 turn 5/0 height 7/9 pitch +/- FOV %% minimap q quit", platformName(), maxWorkers(), gameMap.width, gameMap.height, genMs)
+		}
 	}
 
 	settings.init()
@@ -205,11 +214,7 @@ func render() {
 	heightShift := int((player.camHeight + player.jumpY*0.6) * 6)
 	horizon := h/2 + pitchOffset + heightShift
 
-	grid := gameMap.grid
-	mw, mh := gameMap.width, gameMap.height
 	px, py := player.x, player.y
-	rebuildDoorBlock()
-	block := doorBlock
 
 	const maxRaySteps = 512
 
@@ -256,10 +261,11 @@ func render() {
 				mapY += stepY
 				side = 1
 			}
-			if mapX < 0 || mapX >= mw || mapY < 0 || mapY >= mh {
+			if !gameMap.InBounds(mapX, mapY) {
 				break
 			}
-			if grid[mapY*mw+mapX] == '#' || grid[mapY*mw+mapX] == 'S' || block[mapY*mw+mapX] != 0 {
+			cell := gameMap.Cell(mapX, mapY)
+			if cell == '#' || cell == 'S' || closedDoorAt(mapX, mapY) {
 				break
 			}
 		}
@@ -296,15 +302,12 @@ func render() {
 		colEgg[x] = 0
 		colImg[x] = nil
 		colStair[x] = false
-		if mapX >= 0 && mapX < mw && mapY >= 0 && mapY < mh {
-			ci := mapY*mw + mapX
-			if len(gameMap.egg) == len(grid) && gameMap.egg[ci] != 0 {
-				colEgg[x] = gameMap.egg[ci]
-			}
+		if gameMap.InBounds(mapX, mapY) {
+			colEgg[x] = gameMap.EggAt(mapX, mapY)
 			if _, _, im := imgLinkAt(mapX, mapY); im != nil {
 				colImg[x] = im
 			}
-			colStair[x] = grid[ci] == 'S'
+			colStair[x] = gameMap.Cell(mapX, mapY) == 'S'
 		}
 	}
 
@@ -466,9 +469,7 @@ func drawMinimap(w, h int) {
 	if rw < 8 || rh < 8 {
 		return
 	}
-	grid := gameMap.grid
-	mw, mh := gameMap.width, gameMap.height
-
+	fogged := gameMap.infinite || (!gameMap.infinite && len(gameMap.explored) == len(gameMap.grid))
 	for y := 0; y < rh; y++ {
 		for x := 0; x < rw; x++ {
 			colorRows[y][x] = 0
@@ -478,12 +479,7 @@ func drawMinimap(w, h int) {
 			}
 			mapx := int(player.x) + (x - rw/2)
 			mapy := int(player.y) + (y - rh/2)
-			if mapx < 0 || mapx >= mw || mapy < 0 || mapy >= mh {
-				rows[y][x] = ' '
-				continue
-			}
-			idx := mapy*mw + mapx
-			if len(gameMap.explored) == len(grid) && gameMap.explored[idx] == 0 {
+			if !gameMap.InBounds(mapx, mapy) || (fogged && gameMap.ExploredAt(mapx, mapy) == 0) {
 				rows[y][x] = ' '
 				continue
 			}
@@ -495,9 +491,9 @@ func drawMinimap(w, h int) {
 				rows[y][x] = 'I'
 				continue
 			}
-			if grid[mapy*mw+mapx] == '#' {
+			if gameMap.Cell(mapx, mapy) == '#' {
 				rows[y][x] = '#'
-				if len(gameMap.egg) == len(grid) && gameMap.egg[mapy*mw+mapx] != 0 {
+				if gameMap.EggAt(mapx, mapy) != 0 {
 					rows[y][x] = '%'
 				}
 			} else {

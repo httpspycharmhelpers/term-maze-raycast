@@ -59,7 +59,6 @@ func TestSaveLoadFromPathRoundtrip(t *testing.T) {
 	oldMap, oldPlayer, oldDoors, oldFloor, oldOpen := gameMap, player, doors, currentFloor, openMode
 	t.Cleanup(func() {
 		gameMap, player, doors, currentFloor, openMode = oldMap, oldPlayer, oldDoors, oldFloor, oldOpen
-		doorBlock = nil
 	})
 
 	gameMap.regen(31)
