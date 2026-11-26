@@ -119,6 +119,17 @@ func updatePlayer(dt float64) {
 	if !isBlocked(int(player.x), int(ny)) {
 		player.y = ny
 	}
+
+	cx, cy := int(player.x), int(player.y)
+	if cx >= 0 && cx < gameMap.width && cy >= 0 && cy < gameMap.height {
+		idx := cy*gameMap.width + cx
+		if len(gameMap.explored) == len(gameMap.grid) {
+			gameMap.explored[idx] = 1
+		}
+		if gameMap.grid[idx] == 'S' {
+			onStair()
+		}
+	}
 }
 
 func (player *Player) move() {
@@ -211,6 +222,9 @@ func (player *Player) move() {
 		case '-':
 			settings.FOV = clampF(settings.FOV-0.1, 0.3, 2.0)
 			setStatus(fmt.Sprintf("视野 %.1f", settings.FOV))
+
+		case 'e', 'E':
+			interactEggWall()
 
 		case '%':
 			settings.showMinimap = !settings.showMinimap

@@ -12,8 +12,13 @@ type Map struct {
 	width  int
 	height int
 	grid   []byte
-	seed   int64
-	egg    []int // 彩蛋墙：0=普通墙，1+ = eggPatterns 索引
+	seed       int64
+	egg        []int  // 彩蛋墙：0=普通墙，1+ = eggPatterns 索引
+	eggClaimed []byte // 彩蛋墙是否已搜过
+	explored   []byte // 已探索格子（小地图战争迷雾）
+
+	stairX int
+	stairY int
 
 	startX int
 	startY int
@@ -170,6 +175,44 @@ func (m *Map) regenSeed(size int, seed int64) {
 	// 让玩家每次开局都能立刻前进/右移，不会顶着墙面抱怨“动不了”
 	grid[m.startY*m.width+(m.startX+1)] = ' '
 	grid[(m.startY+1)*m.width+m.startX] = ' '
+	m.explored = make([]byte, len(grid))
+	m.eggClaimed = make([]byte, len(grid))
+	m.placeStair(rng)
+}
+
+// placeStair 在远离出生点的通路上放一个可走的楼梯格 S。
+// 视觉上渲染成斜切半墙（倒三棱柱），踩上去换层。
+func (m *Map) placeStair(rng *rand.Rand) {
+	m.stairX, m.stairY = -1, -1
+	best, bestDist := -1, -1
+	for try := 0; try < 2000; try++ {
+		x := 1 + rng.Intn(m.width-2)
+		y := 1 + rng.Intn(m.height-2)
+		idx := y*m.width + x
+		if m.grid[idx] != ' ' {
+			continue
+		}
+		d := int(math.Abs(float64(x-m.startX)) + math.Abs(float64(y-m.startY)))
+		if d > bestDist {
+			best, bestDist = idx, d
+		}
+		if d >= (m.width+m.height)/3 {
+			break
+		}
+	}
+	if best < 0 {
+		for i, c := range m.grid {
+			if c == ' ' {
+				best = i
+				break
+			}
+		}
+	}
+	if best < 0 {
+		return
+	}
+	m.stairX, m.stairY = best%m.width, best/m.width
+	m.grid[best] = 'S'
 }
 
 // carveRooms 在一个竖条的房间范围 [rx0,rx1) 内做递归回溯挖通道
@@ -229,7 +272,10 @@ func (m *Map) makeFlat(n int) {
 	m.width, m.height = w, h
 	m.grid = grid
 	m.egg = make([]int, len(grid))
+	m.eggClaimed = make([]byte, len(grid))
+	m.explored = make([]byte, len(grid))
 	m.startX, m.startY = 1, 1
+	m.stairX, m.stairY = -1, -1
 	m.seed = time.Now().UnixNano()
 }
 

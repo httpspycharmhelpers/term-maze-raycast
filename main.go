@@ -27,6 +27,7 @@ var colStart, colEnd []int
 var colWallX []float64
 var colEgg []int
 var colImg []*WallImage
+var colStair []bool
 var rows [][]rune
 var prevRows [][]rune
 var rowDirty []bool
@@ -196,6 +197,7 @@ func ensureBuffers(w, h int) (resized bool) {
 		colWallX = make([]float64, w)
 		colEgg = make([]int, w)
 		colImg = make([]*WallImage, w)
+		colStair = make([]bool, w)
 		return true
 	}
 	return false
@@ -268,7 +270,7 @@ func render() {
 			if mapX < 0 || mapX >= mw || mapY < 0 || mapY >= mh {
 				break
 			}
-			if grid[mapY*mw+mapX] == '#' || block[mapY*mw+mapX] != 0 {
+			if grid[mapY*mw+mapX] == '#' || grid[mapY*mw+mapX] == 'S' || block[mapY*mw+mapX] != 0 {
 				break
 			}
 		}
@@ -304,6 +306,7 @@ func render() {
 		colWallX[x] = wallX
 		colEgg[x] = 0
 		colImg[x] = nil
+		colStair[x] = false
 		if mapX >= 0 && mapX < mw && mapY >= 0 && mapY < mh {
 			ci := mapY*mw + mapX
 			if len(gameMap.egg) == len(grid) && gameMap.egg[ci] != 0 {
@@ -312,6 +315,7 @@ func render() {
 			if _, _, im := imgLinkAt(mapX, mapY); im != nil {
 				colImg[x] = im
 			}
+			colStair[x] = grid[ci] == 'S'
 		}
 	}
 
@@ -334,6 +338,16 @@ func render() {
 				if im, c, ok := mediaCell(colImg[x], colEgg[x], wx, y, ds, de); ok {
 					ch = im
 					col = c
+				} else if colStair[x] {
+					top := ds + int(float64(de-ds+1)*wx*0.55)
+					switch {
+					case y < top:
+						ch = ' '
+					case y == top:
+						ch = '/'
+					default:
+						ch = '_'
+					}
 				} else {
 					switch {
 					case isVertical && isHorizontal:
@@ -351,8 +365,18 @@ func render() {
 						}
 					}
 				}
-			} else if y >= horizon {
-				ch = '.'
+			} else if y > horizon {
+				t := float64(y-horizon) / float64(max(1, h-horizon))
+				switch {
+				case t < 0.10:
+					ch = ','
+				case t < 0.28:
+					ch = '.'
+				case t < 0.60:
+					ch = ':'
+				default:
+					ch = '-'
+				}
 			}
 			r[x] = ch
 			cr[x] = col
