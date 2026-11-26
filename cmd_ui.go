@@ -308,6 +308,7 @@ var builtins = map[string]builtinFunc{
 	"place":     cmdPlace,
 	"img":       cmdImg,
 	"video":     cmdVideo,
+	"mod":       cmdMod,
 }
 
 func cmdHelp(_ []string) (string, int) {
@@ -335,7 +336,9 @@ func cmdHelp(_ []string) (string, int) {
   img list | remove <id|all>   列出图片 / 删除贴墙图片
   video play <文件> [x y] mp4转真彩带音轨(需ffmpeg)/gif/图/文本
   video stop [id]   停止播放(省略id=全部)
-  video list | remove <id|all>  列出视频 / 删除贴墙视频
+   video list | remove <id|all>  列出视频 / 删除贴墙视频
+   mod list | info <id> | install <zip> | enable|disable|remove|use <id> | build <id> [--yes]  模组
+   E  面向彩蛋墙交互（每层1个碎片，3%概率，每面墙一次）
   |  管道   && 和   || 或   ; 依次   引号 "  '`, 0
 }
 

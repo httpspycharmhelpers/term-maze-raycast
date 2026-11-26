@@ -16,8 +16,8 @@ func TestMenuNavigation(t *testing.T) {
 	}
 	handleMenuKey(0, keyboard.KeyArrowUp)
 	handleMenuKey(0, keyboard.KeyArrowUp)
-	if menu.cursor != 5 {
-		t.Fatalf("wrapped cursor want 5, got %d", menu.cursor)
+	if menu.cursor != 6 {
+		t.Fatalf("wrapped cursor want 6, got %d", menu.cursor)
 	}
 	handleMenuKey(0, keyboard.KeyArrowUp)
 	handleMenuKey('\r', 0)

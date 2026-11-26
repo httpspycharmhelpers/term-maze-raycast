@@ -20,6 +20,7 @@ const (
 	menuSettings
 	menuLoad
 	menuNewWorld
+	menuMods
 	menuHelp
 	menuConfirm
 )
@@ -87,9 +88,9 @@ func listSaves() []string {
 func menuItems() []string {
 	switch menu.mode {
 	case menuStart:
-		return []string{"Start Game", "New World", "Load Save", "Settings", "Help", "Quit"}
+		return []string{"Start Game", "New World", "Load Save", "Settings", "Mods", "Help", "Quit"}
 	case menuPause:
-		return []string{"Resume", "Save Game", "New World", "Load Save", "Settings", "Help", "Quit"}
+		return []string{"Resume", "Save Game", "New World", "Load Save", "Settings", "Mods", "Help", "Quit"}
 	case menuSettings:
 		onOff := "OFF"
 		if settings.showMinimap {
@@ -113,6 +114,19 @@ func menuItems() []string {
 		items := make([]string, 0, len(menu.saves)+1)
 		for _, p := range menu.saves {
 			items = append(items, filepath.Base(p))
+		}
+		return append(items, "Back")
+	case menuMods:
+		items := []string{}
+		for _, m := range installedMods {
+			state := "OFF"
+			if m.Enabled {
+				state = "ON"
+			}
+			items = append(items, fmt.Sprintf("%s [%s]", m.ID, state))
+		}
+		if len(items) == 0 {
+			items = append(items, "(no mods)")
 		}
 		return append(items, "Back")
 	case menuNewWorld:
@@ -202,8 +216,10 @@ func menuActivate() {
 		case 3:
 			openSub(menuSettings)
 		case 4:
-			openSub(menuHelp)
+			openSub(menuMods)
 		case 5:
+			openSub(menuHelp)
+		case 6:
 			openSub(menuConfirm)
 		}
 	case menuPause:
@@ -220,10 +236,24 @@ func menuActivate() {
 		case 4:
 			openSub(menuSettings)
 		case 5:
-			openSub(menuHelp)
+			openSub(menuMods)
 		case 6:
+			openSub(menuHelp)
+		case 7:
 			openSub(menuConfirm)
 		}
+	case menuMods:
+		if menu.cursor >= len(installedMods) {
+			menuBack()
+			return
+		}
+		id := installedMods[menu.cursor].ID
+		if installedMods[menu.cursor].Enabled {
+			cmdMod([]string{"disable", id})
+		} else {
+			cmdMod([]string{"enable", id})
+		}
+		menu.note = "Mod " + id + " toggled"
 	case menuSettings:
 		if menu.cursor == 4 {
 			menuBack()
@@ -283,6 +313,8 @@ func menuTitle() string {
 		return "LOAD SAVE"
 	case menuNewWorld:
 		return "NEW WORLD"
+	case menuMods:
+		return "MODS"
 	case menuHelp:
 		return "HELP & CONTROLS"
 	case menuConfirm:
@@ -303,6 +335,7 @@ func menuHelpLines() []string {
 		"space   jump",
 		"/       command panel",
 		"E       interact with egg wall",
+		"/ mod   install/list/enable mods",
 		"Esc     pause menu",
 		"q       quit",
 	}

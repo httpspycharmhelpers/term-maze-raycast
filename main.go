@@ -98,6 +98,7 @@ func main() {
 		player.init(float64(gameMap.startX), float64(gameMap.startY))
 	}
 	setStatus(status)
+	scanMods()
 	openMenu(menuStart)
 
 	go player.move()
@@ -348,6 +349,8 @@ func render() {
 					default:
 						ch = '_'
 					}
+				} else if len(modWallChars) > 0 && !isVertical && !isHorizontal {
+					ch = modWallChars[(int(wx*float64(len(modWallChars)))+y)%len(modWallChars)]
 				} else {
 					switch {
 					case isVertical && isHorizontal:
@@ -365,8 +368,14 @@ func render() {
 						}
 					}
 				}
+			} else if y < horizon && modCeilingChar != 0 {
+				ch = modCeilingChar
 			} else if y > horizon {
 				t := float64(y-horizon) / float64(max(1, h-horizon))
+				if len(modFloorChars) > 0 {
+					ch = modFloorChars[int(t*float64(len(modFloorChars)))%len(modFloorChars)]
+					goto nextCell
+				}
 				switch {
 				case t < 0.10:
 					ch = ','
@@ -378,6 +387,7 @@ func render() {
 					ch = '-'
 				}
 			}
+		nextCell:
 			r[x] = ch
 			cr[x] = col
 		}
