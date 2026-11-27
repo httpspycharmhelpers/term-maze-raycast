@@ -27,7 +27,7 @@ const (
 	menuConfirm
 )
 
-var newWorldSizes = []int{101, 301, 501, 1001, 2001, 1000000}
+var newWorldSizes = []int{200, 101, 301, 501, 1001, 2001, 1000000}
 
 type menuState struct {
 	mode         menuMode
@@ -107,6 +107,7 @@ func menuItems() []string {
 			fmt.Sprintf("Minimap       : %s", onOff),
 			fmt.Sprintf("Field of view : %.1f", settings.FOV),
 			fmt.Sprintf("Wall style    : #%d", wallStyle),
+			fmt.Sprintf("UI style      : %s", uiStyleNames[activeUIStyle()]),
 			fmt.Sprintf("Frame limit   : %d fps", fps),
 			"Back",
 		}
@@ -204,6 +205,8 @@ func menuAdjust(dir int) {
 	case 2:
 		wallStyle = (wallStyle + dir + len(wallPalettes)) % len(wallPalettes)
 	case 3:
+		cycleUIStyle(dir)
+	case 4:
 		if settings.drawInterval <= 20*time.Millisecond {
 			settings.drawInterval = 33 * time.Millisecond
 		} else {
@@ -318,7 +321,7 @@ func menuActivate() {
 		}
 		menu.note = "Mod " + id + " toggled"
 	case menuSettings:
-		if menu.cursor == 4 {
+		if menu.cursor == 5 {
 			menuBack()
 		} else {
 			menuAdjust(+1)
@@ -353,14 +356,11 @@ func menuActivate() {
 
 func menuGenerate(size int) {
 	t0 := time.Now()
-	if size >= 1000000 {
-		gameMap.regenInfinite(time.Now().UnixNano())
-	} else if size >= 600 {
-		gameMap.regenSeedWithProgress(size, time.Now().UnixNano(), drawProgressBar)
-	} else {
-		gameMap.regen(size)
+	if size >= 600 {
+		floorProgress = drawProgressBar
 	}
-	currentFloor = 1
+	initWorld(size, 10, time.Now().UnixNano())
+	floorProgress = nil
 	doors = nil
 	openMode = false
 	spinOn = false
@@ -369,7 +369,7 @@ func menuGenerate(size int) {
 	if gameMap.infinite {
 		msg = fmt.Sprintf("Infinite chunked world ready, seed %d, %dms", gameMap.seed, time.Since(t0).Milliseconds())
 	} else {
-		msg = fmt.Sprintf("New world %dx%d, seed %d, %dms", gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds())
+		msg = fmt.Sprintf("New world: %d floors %dx%d, seed %d, %dms", floorCount, gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds())
 	}
 	closeMenu()
 	setStatus(msg)
@@ -412,7 +412,7 @@ func menuHelpLines() []string {
 		"%       minimap on/off",
 		"space   jump",
 		"/       command panel",
-		"E       interact with egg wall",
+		"E       search wall / take world core",
 		"/ mod   install/list/enable mods",
 		"Esc     pause menu",
 		"q       quit",
@@ -428,11 +428,26 @@ func centerText(s string, width int) string {
 	return strings.Repeat(" ", pad/2) + s + strings.Repeat(" ", pad-pad/2)
 }
 
+func clearFrame(w, h int) {
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			rows[y][x] = ' '
+			colorRows[y][x] = 0
+		}
+	}
+}
+
 func drawMenu(w, h int) {
 	if menu.mode == menuOff || w < 20 || h < 10 {
 		return
 	}
-	inner := []string{centerText(menuTitle(), 34), strings.Repeat("-", 34)}
+	start := menu.mode == menuStart
+	contentW := 34
+	if start {
+		clearFrame(w, h)
+		contentW = w - 4
+	}
+	inner := []string{centerText(menuTitle(), contentW), strings.Repeat("-", contentW)}
 	if menu.mode == menuHelp {
 		inner = append(inner, menuHelpLines()...)
 	} else {
@@ -445,13 +460,20 @@ func drawMenu(w, h int) {
 		}
 		if menu.note != "" {
 			note := menu.note
-			if len(note) > 34 {
-				note = note[:34]
+			if len(note) > contentW {
+				note = note[:contentW]
 			}
 			inner = append(inner, "", note)
 		}
 	}
-	inner = append(inner, strings.Repeat("-", 34), "Arrows: move/change  Enter: OK  Esc: back")
+	footer := "Arrows: move/change  Enter: OK  Esc: back"
+	if len(footer) > contentW {
+		footer = footer[:contentW]
+	}
+	inner = append(inner, strings.Repeat("-", contentW), footer)
+	if start && len(inner) > h-2 {
+		inner = inner[:h-2]
+	}
 
 	width := 0
 	for _, s := range inner {
@@ -460,7 +482,9 @@ func drawMenu(w, h int) {
 		}
 	}
 	width += 4
-	if width > w-2 {
+	if start {
+		width = w
+	} else if width > w-2 {
 		width = w - 2
 	}
 	if width < 20 {
@@ -468,6 +492,9 @@ func drawMenu(w, h int) {
 	}
 	innerW := width - 4
 	x0, y0 := (w-width)/2, (h-len(inner)-2)/2
+	if start {
+		x0, y0 = 0, 0
+	}
 	if y0 < 0 {
 		y0 = 0
 	}
@@ -477,18 +504,19 @@ func drawMenu(w, h int) {
 			colorRows[y][x] = 0
 		}
 	}
-	put(x0, y0, '+')
-	put(x0+width-1, y0, '+')
+	b := currentUIBorder()
+	put(x0, y0, b.tl)
+	put(x0+width-1, y0, b.tr)
 	for x := x0 + 1; x < x0+width-1; x++ {
-		put(x, y0, '-')
+		put(x, y0, b.h)
 	}
 	for i, s := range inner {
 		y := y0 + 1 + i
 		if y > y0+len(inner) {
 			break
 		}
-		put(x0, y, '|')
-		put(x0+width-1, y, '|')
+		put(x0, y, b.v)
+		put(x0+width-1, y, b.v)
 		r := []rune(s)
 		if len(r) > innerW {
 			r = r[:innerW]
@@ -502,11 +530,14 @@ func drawMenu(w, h int) {
 		}
 	}
 	last := y0 + len(inner) + 1
+	if start {
+		last = h - 1
+	}
 	if last < h {
-		put(x0, last, '+')
-		put(x0+width-1, last, '+')
+		put(x0, last, b.bl)
+		put(x0+width-1, last, b.br)
 		for x := x0 + 1; x < x0+width-1; x++ {
-			put(x, last, '-')
+			put(x, last, b.h)
 		}
 	}
 }

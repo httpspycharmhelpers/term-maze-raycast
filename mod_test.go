@@ -50,7 +50,7 @@ func TestModInstallAndToggle(t *testing.T) {
 		t.Fatalf("manifest not shown: %s", out)
 	}
 	list, _ := cmdMod([]string{"list"})
-	if !strings.Contains(list, "pack [on] Test Pack v1.2 by tester deps:none") {
+	if !strings.Contains(list, "pack [on/texture] Test Pack v1.2 by tester deps:none") {
 		t.Fatalf("unexpected list: %s", list)
 	}
 	if string(modWallChars) != "abc" || string(modFloorChars) != ".:-" {

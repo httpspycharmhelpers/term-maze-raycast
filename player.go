@@ -127,8 +127,11 @@ func updatePlayer(dt float64) {
 				}
 			}
 		}
-		if gameMap.Cell(cx, cy) == 'S' {
+		c := gameMap.Cell(cx, cy)
+		if c == 'S' || c == 's' {
 			onStair()
+		} else {
+			stairLock = false
 		}
 	}
 }
@@ -220,7 +223,9 @@ func (player *Player) move() {
 			setStatus(fmt.Sprintf("FOV %.1f", settings.FOV))
 
 		case 'e', 'E':
-			interactEggWall()
+			if !interactNPC() && !interactCore() {
+				interactEggWall()
+			}
 
 		case '%':
 			settings.showMinimap = !settings.showMinimap

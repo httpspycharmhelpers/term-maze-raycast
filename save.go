@@ -18,6 +18,7 @@ import (
 
 const rmapMagic = "RAMAP"
 const rmapVersion = 0x04
+const worldVersion = 0x05
 
 const (
 	chunkEggClaimed = 1
@@ -141,6 +142,13 @@ func cmdSave(args []string) (string, int) {
 	if err != nil {
 		return err.Error(), 1
 	}
+	if worldMode {
+		return writeWorldSave(p)
+	}
+	return writeRAMAPV4(p)
+}
+
+func writeRAMAPV4(p string) (string, int) {
 	grid := append([]byte{}, gameMap.grid...)
 	hs := saveHeaderSize(len(doors))
 	buf := make([]byte, hs+len(grid))
@@ -289,6 +297,9 @@ func loadSaveFromPath(p string) (string, int) {
 		return fmt.Sprintf("%s is not a valid save (missing RAMAP header)", filepath.Base(p)), 1
 	}
 	ver := data[5]
+	if ver == worldVersion {
+		return loadWorldSave(data)
+	}
 	m := &Map{}
 	m.seed = int64(binary.LittleEndian.Uint64(data[6:14]))
 	m.width = int(binary.LittleEndian.Uint32(data[14:18]))
@@ -408,6 +419,7 @@ func loadSaveFromPath(p string) (string, int) {
 	}
 	m.startX, m.startY = int(player.x), int(player.y)
 	gameMap = *m
+	worldMode = false
 	doors = loadedDoors
 	currentFloor = loadedFloor
 	openMode = false
@@ -436,6 +448,9 @@ func cmdFile(args []string) (string, int) {
 	n, _ := f.Read(head)
 	if n >= 5 && string(head[:5]) == rmapMagic {
 		if n >= 22 {
+			if head[5] == worldVersion {
+				return "Game save (RAMAP world): multiple floors", 0
+			}
 			w := binary.LittleEndian.Uint32(head[14:18])
 			h := binary.LittleEndian.Uint32(head[18:22])
 			return fmt.Sprintf("Game save (RAMAP): %dx%d", w, h), 0

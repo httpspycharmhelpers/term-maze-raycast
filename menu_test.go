@@ -61,6 +61,11 @@ func TestMenuSettingsAdjust(t *testing.T) {
 	}
 	handleMenuKey(0, keyboard.KeyArrowDown)
 	menuAdjust(+1)
+	if uiStyle < 0 || uiStyle >= len(uiStyleNames) {
+		t.Fatalf("uiStyle out of range: %d", uiStyle)
+	}
+	handleMenuKey(0, keyboard.KeyArrowDown)
+	menuAdjust(+1)
 	if settings.drawInterval <= 0 {
 		t.Fatalf("bad frame interval: %s", settings.drawInterval)
 	}

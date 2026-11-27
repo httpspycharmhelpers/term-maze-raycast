@@ -125,7 +125,7 @@ func (m *Map) generateChunk(cx, cy int) *chunk {
 	}
 	ensureEggPool(m.seed)
 	for i, b := range c.grid {
-		if b == '#' && rng.Float64() < 0.09 {
+		if b == '#' && rng.Float64() < 0.03 {
 			c.egg[i] = 1 + rng.Intn(eggPoolSize)
 		}
 	}

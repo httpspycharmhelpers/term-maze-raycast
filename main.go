@@ -27,6 +27,9 @@ var colWallX []float64
 var colEgg []int
 var colImg []*WallImage
 var colStair []bool
+var colStairDown []bool
+var colDoorHit []bool
+var colCoreHit []bool
 var rows [][]rune
 var prevRows [][]rune
 var rowDirty []bool
@@ -83,17 +86,19 @@ func main() {
 		status = out
 	} else {
 		t0 := time.Now()
-		if size >= 1000000 {
-			gameMap.regenInfinite(time.Now().UnixNano())
-			status = fmt.Sprintf("[%s/%d cores] Infinite chunked world ready in %dms  Keys: 2 fwd 8 back 4/6 strafe 1/3 turn 5/0 height 7/9 pitch +/- FOV %% minimap q quit", platformName(), maxWorkers(), time.Since(t0).Milliseconds())
+		floors := requestedFloors
+		if floors < 1 {
+			floors = 10
+		}
+		if size >= 600 {
+			floorProgress = drawProgressBar
+		}
+		initWorld(size, floors, time.Now().UnixNano())
+		floorProgress = nil
+		if gameMap.infinite {
+			status = fmt.Sprintf("[%s/%d cores] Infinite chunked world ready in %dms", platformName(), maxWorkers(), time.Since(t0).Milliseconds())
 		} else {
-			if size >= 600 {
-				gameMap.regenSeedWithProgress(size, time.Now().UnixNano(), drawProgressBar)
-			} else {
-				gameMap.regen(size)
-			}
-			genMs := time.Since(t0).Milliseconds()
-			status = fmt.Sprintf("[%s/%d cores] Maze %dx%d generated in %dms  Keys: 2 fwd 8 back 4/6 strafe 1/3 turn 5/0 height 7/9 pitch +/- FOV %% minimap q quit", platformName(), maxWorkers(), gameMap.width, gameMap.height, genMs)
+			status = fmt.Sprintf("[%s/%d cores] %d floors %dx%d generated in %dms", platformName(), maxWorkers(), floorCount, gameMap.width, gameMap.height, time.Since(t0).Milliseconds())
 		}
 	}
 
@@ -196,6 +201,9 @@ func ensureBuffers(w, h int) (resized bool) {
 		colEgg = make([]int, w)
 		colImg = make([]*WallImage, w)
 		colStair = make([]bool, w)
+		colStairDown = make([]bool, w)
+		colDoorHit = make([]bool, w)
+		colCoreHit = make([]bool, w)
 		return true
 	}
 	return false
@@ -265,7 +273,7 @@ func render() {
 				break
 			}
 			cell := gameMap.Cell(mapX, mapY)
-			if cell == '#' || cell == 'S' || closedDoorAt(mapX, mapY) {
+			if cell == '#' || cell == 'S' || cell == 's' || cell == 'C' || closedDoorAt(mapX, mapY) {
 				break
 			}
 		}
@@ -302,12 +310,19 @@ func render() {
 		colEgg[x] = 0
 		colImg[x] = nil
 		colStair[x] = false
+		colStairDown[x] = false
+		colDoorHit[x] = false
+		colCoreHit[x] = false
 		if gameMap.InBounds(mapX, mapY) {
 			colEgg[x] = gameMap.EggAt(mapX, mapY)
 			if _, _, im := imgLinkAt(mapX, mapY); im != nil {
 				colImg[x] = im
 			}
-			colStair[x] = gameMap.Cell(mapX, mapY) == 'S'
+			c := gameMap.Cell(mapX, mapY)
+			colStair[x] = c == 'S'
+			colStairDown[x] = c == 's'
+			colCoreHit[x] = c == 'C'
+			colDoorHit[x] = closedDoorAt(mapX, mapY)
 		}
 	}
 
@@ -330,13 +345,18 @@ func render() {
 				if im, c, ok := mediaCell(colImg[x], colEgg[x], wx, y, ds, de); ok {
 					ch = im
 					col = c
-				} else if colStair[x] {
+				} else if colDoorHit[x] {
+					ch = doorTexture(edge, y, ds, de, wx)
+				} else if colCoreHit[x] {
+					ch = coreTexture(wx, y, ds, de)
+				} else if colStair[x] || colStairDown[x] {
+					up := colStair[x]
 					top := ds + int(float64(de-ds+1)*wx*0.55)
 					switch {
 					case y < top:
 						ch = ' '
 					case y == top:
-						ch = '/'
+						ch = map[bool]rune{true: '/', false: '\\'}[up]
 					default:
 						ch = '_'
 					}
@@ -487,11 +507,31 @@ func drawMinimap(w, h int) {
 				rows[y][x] = 'D'
 				continue
 			}
+			c := gameMap.Cell(mapx, mapy)
+			if c == 'S' || c == 's' {
+				rows[y][x] = map[bool]rune{true: '>', false: '<'}[c == 'S']
+				continue
+			}
+			if c == 'C' {
+				rows[y][x] = '@'
+				continue
+			}
+			npcHere := false
+			for _, npc := range activeNPCs {
+				if npc.X == mapx && npc.Y == mapy {
+					npcHere = true
+					break
+				}
+			}
+			if npcHere {
+				rows[y][x] = 'N'
+				continue
+			}
 			if _, _, im := imgLinkAt(mapx, mapy); im != nil {
 				rows[y][x] = 'I'
 				continue
 			}
-			if gameMap.Cell(mapx, mapy) == '#' {
+			if c == '#' {
 				rows[y][x] = '#'
 				if gameMap.EggAt(mapx, mapy) != 0 {
 					rows[y][x] = '%'
@@ -526,7 +566,8 @@ func drawStatus(w, h int) {
 }
 
 func parseArgs(args []string) (size int, saveFile string) {
-	size = 1000
+	size = 200
+	requestedFloors = 0
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -541,6 +582,17 @@ func parseArgs(args []string) (size int, saveFile string) {
 			saveFile = strings.TrimPrefix(a, "-s=")
 		case strings.HasPrefix(a, "-s") && len(a) > 2:
 			saveFile = a[2:]
+		case a == "-f" || a == "--floors":
+			if i+1 < len(args) {
+				if n, err := strconv.Atoi(args[i+1]); err == nil && n > 0 {
+					requestedFloors = n
+				}
+				i++
+			}
+		case strings.HasPrefix(a, "--floors="):
+			if n, err := strconv.Atoi(strings.TrimPrefix(a, "--floors=")); err == nil && n > 0 {
+				requestedFloors = n
+			}
 		default:
 			if n, err := strconv.Atoi(a); err == nil && n > 0 {
 				size = n

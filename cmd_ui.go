@@ -284,6 +284,7 @@ var builtins = map[string]builtinFunc{
 	"rename":    cmdRename,
 	"file":      cmdFile,
 	"door":      cmdDoor,
+	"stairs":    cmdStairs,
 	"bookmark":  cmdBookmark,
 	"goto":      cmdGoto,
 	"elevator":  cmdElevator,
@@ -322,7 +323,7 @@ func cmdHelp(_ []string) (string, int) {
    video stop [id]   Stop playback (no id = all)
     video list | remove <id|all>  List / remove videos
     mod list | info <id> | install <zip> | enable|disable|remove|use <id> | build <id> [--yes]  Mods
-    E  Interact with egg wall ahead (1 shard/floor, 3%, once per wall)
+    E  Search wall (3% shard, once per wall) / take world core
    |  pipe   && and   || or   ; sequence   quotes "  ', 0`, 0
 }
 
@@ -488,26 +489,33 @@ func cmdSpace(args []string) (string, int) {
 }
 
 func cmdNewWorld(args []string) (string, int) {
-	if len(args) != 1 {
-		return "Usage: new <size|infinite>", 1
+	if len(args) < 1 || len(args) > 2 {
+		return "Usage: new <size|infinite> [floors]", 1
 	}
 	size, err := strconv.Atoi(args[0])
 	infinite := args[0] == "infinite" || (err == nil && size >= 1000000)
+	floors := 10
+	if len(args) == 2 {
+		if n, e := strconv.Atoi(args[1]); e == nil && n > 0 {
+			floors = n
+		} else {
+			return "Floors must be a positive integer", 1
+		}
+	}
 	t0 := time.Now()
 	if infinite {
-		gameMap.regenInfinite(time.Now().UnixNano())
-		openMode = false
+		initWorld(1000000, 1, time.Now().UnixNano())
 		return fmt.Sprintf("Infinite chunked world ready (seed %d, %dms)", gameMap.seed, time.Since(t0).Milliseconds()), 0
 	}
 	if err != nil || size < 7 {
 		return "Size must be an integer >= 7, or infinite", 1
 	}
 	if size >= 600 {
-		gameMap.regenSeedWithProgress(size, time.Now().UnixNano(), drawProgressBar)
-	} else {
-		gameMap.regen(size)
+		floorProgress = drawProgressBar
 	}
+	initWorld(size, floors, time.Now().UnixNano())
+	floorProgress = nil
 	mazeSize = gameMap.width
 	openMode = false
-	return fmt.Sprintf("New world %dx%d, seed %d, %dms", gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds()), 0
+	return fmt.Sprintf("New world: %d floors %dx%d, seed %d, %dms", floorCount, gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds()), 0
 }

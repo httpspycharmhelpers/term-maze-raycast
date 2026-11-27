@@ -128,23 +128,6 @@ func floorSeed(f int) int64 {
 	return int64(f)*48271 + 0xCAFEBABE
 }
 
-func enterFloor(f int) {
-	if gameMap.infinite {
-		currentFloor = f
-		return
-	}
-	mazeBase := mazeSize
-	if mazeBase < 7 {
-		mazeBase = gameMap.width
-	}
-	gameMap.regenSeed(mazeBase, floorSeed(f))
-	currentFloor = f
-	openMode = false
-	doors = nil
-	player.x = float64(gameMap.startX) + 0.5
-	player.y = float64(gameMap.startY) + 0.5
-}
-
 // ---- editmode ----
 
 var editMode bool
@@ -461,4 +444,28 @@ func cmdPlace(args []string) (string, int) {
 		note = " (with door)"
 	}
 	return fmt.Sprintf("Placed %q at (%d,%d)%s", grabbedCell, x, y, note), 0
+}
+
+func doorTexture(edge float64, y, ds, de int, wx float64) rune {
+	t := float64(y-ds) / float64(max(1, de-ds))
+	switch {
+	case edge < 0.08:
+		return '|'
+	case t < 0.12 || t > 0.88:
+		return '-'
+	case wx > 0.38 && wx < 0.62 && t > 0.38 && t < 0.62:
+		return '*'
+	case t > 0.28 && t < 0.72:
+		return '+'
+	default:
+		return '#'
+	}
+}
+
+func coreTexture(wx float64, y, ds, de int) rune {
+	t := float64(y-ds) / float64(max(1, de-ds))
+	if wx > 0.25 && wx < 0.75 && t > 0.2 && t < 0.8 {
+		return '*'
+	}
+	return '@'
 }

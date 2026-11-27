@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,12 +20,22 @@ type ModInfo struct {
 	Version  string
 	Author   string
 	Depends  string
+	Type     string
+	World    string
 	Enabled  bool
 	Init     map[string]string
 	Manifest map[string]string
 }
 
+type ModNPC struct {
+	Name     string
+	X, Y     int
+	Dialogue string
+}
+
 var installedMods []ModInfo
+var activeNPCs []ModNPC
+var activeModPack string
 
 var modWallChars []rune
 var modFloorChars []rune
@@ -102,6 +113,17 @@ func loadModInfo(id string) (ModInfo, error) {
 	m.Depends = mf["depends"]
 	if m.Depends == "" {
 		m.Depends = mf["dependencies"]
+	}
+	m.Type = strings.ToLower(mf["type"])
+	if m.Type == "" {
+		m.Type = "texture"
+	}
+	m.World = mf["world"]
+	if m.World == "" {
+		m.World = mf["save"]
+	}
+	if m.World == "" {
+		m.World = m.Init["save"]
 	}
 	return m, nil
 }
@@ -185,12 +207,22 @@ func modResourcePath(m ModInfo, key string) string {
 
 func applyMods() {
 	modWallChars, modFloorChars, modCeilingChar = nil, nil, 0
+	modUIStyle = -1
 	if len(eggPatterns) > 1 {
 		eggPatterns[1] = [8][8]rune{}
 	}
 	for _, m := range installedMods {
 		if !m.Enabled {
 			continue
+		}
+		styleName := strings.ToLower(m.Init["style"])
+		if styleName == "" {
+			styleName = strings.ToLower(m.Manifest["style"])
+		}
+		if styleName != "" {
+			if idx := uiStyleByName(styleName); idx >= 0 {
+				modUIStyle = idx
+			}
 		}
 		if p := modResourcePath(m, "wall"); p != "" {
 			if lines, err := readArtFile(p); err == nil && len(lines) > 0 {
@@ -229,7 +261,7 @@ func modWarn(m ModInfo) string {
 
 func cmdMod(args []string) (string, int) {
 	if len(args) == 0 {
-		return "Usage: mod list | info <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | build <id> [--yes]", 1
+		return "Usage: mod list | info <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | exit | build <id> [--yes]", 1
 	}
 	switch args[0] {
 	case "list":
@@ -255,7 +287,7 @@ func cmdMod(args []string) (string, int) {
 			if deps == "" {
 				deps = "-"
 			}
-			out = append(out, fmt.Sprintf("%s [%s] %s v%s by %s deps:%s", m.ID, state, name, ver, author, deps))
+			out = append(out, fmt.Sprintf("%s [%s/%s] %s v%s by %s deps:%s", m.ID, state, blankDash(m.Type), name, ver, author, deps))
 		}
 		return strings.Join(out, "\n"), 0
 	case "info":
@@ -271,8 +303,8 @@ func cmdMod(args []string) (string, int) {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		return fmt.Sprintf("ID=%s\nName=%s\nVersion=%s\nAuthor=%s\nDepends=%s\nInit=%v",
-			m.ID, blankDash(m.Name), blankDash(m.Version), blankDash(m.Author), blankDash(m.Depends), keys), 0
+		return fmt.Sprintf("ID=%s\nType=%s\nName=%s\nVersion=%s\nAuthor=%s\nDepends=%s\nWorld=%s\nNPCs=%d\nInit=%v",
+			m.ID, blankDash(m.Type), blankDash(m.Name), blankDash(m.Version), blankDash(m.Author), blankDash(m.Depends), blankDash(m.World), len(loadModNPCs(m)), keys), 0
 	case "install":
 		if len(args) < 2 {
 			return "Usage: mod install <file.zip>", 1
@@ -316,11 +348,9 @@ func cmdMod(args []string) (string, int) {
 		if err != nil {
 			return err.Error(), 1
 		}
-		p := modResourcePath(m, "save")
-		if p == "" {
-			return "Mod has no init.r save= path", 1
-		}
-		return loadSaveFromPath(p)
+		return enterModPack(m)
+	case "exit":
+		return exitModPack()
 	case "build":
 		if len(args) < 2 {
 			return "Usage: mod build <id> [--yes]", 1
@@ -442,4 +472,131 @@ func modInstall(path string) (string, int) {
 		return "Installed " + id + " but manifest is missing (UI will show blanks)", 0
 	}
 	return "Installed " + id + ", manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m), 0
+}
+
+func loadModNPCs(m ModInfo) []ModNPC {
+	p := modResourcePath(m, "npcs")
+	if p == "" {
+		return nil
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return nil
+	}
+	var out []ModNPC
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		parts := strings.SplitN(line, "|", 4)
+		if len(parts) < 4 {
+			continue
+		}
+		x, err1 := strconv.Atoi(strings.TrimSpace(parts[1]))
+		y, err2 := strconv.Atoi(strings.TrimSpace(parts[2]))
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		out = append(out, ModNPC{Name: strings.TrimSpace(parts[0]), X: x, Y: y, Dialogue: strings.TrimSpace(parts[3])})
+	}
+	return out
+}
+
+type gameStateBackup struct {
+	gameMap        Map
+	worldFloors    map[int]Map
+	floorDoors     map[int][]Door
+	doors          []Door
+	currentFloor   int
+	floorCount     int
+	defaultSize    int
+	coreTaken      bool
+	gameWon        bool
+	worldMode      bool
+	mazeSize       int
+	openMode       bool
+	shards         [shardCount]bool
+	player         Player
+	settings       Settings
+	wallStyle      int
+	wallImages     []WallImage
+	videos         []Video
+	modWallChars   []rune
+	modFloorChars  []rune
+	modCeilingChar rune
+	eggPattern     [8][8]rune
+	uiStyle        int
+	modUIStyle     int
+}
+
+var savedGameState *gameStateBackup
+
+func snapshotGameState() *gameStateBackup {
+	return &gameStateBackup{
+		gameMap: gameMap, worldFloors: worldFloors, floorDoors: floorDoors, doors: doors,
+		currentFloor: currentFloor, floorCount: floorCount, defaultSize: defaultFloorSize,
+		coreTaken: coreTaken, gameWon: gameWon, worldMode: worldMode, mazeSize: mazeSize,
+		openMode: openMode, shards: shards, player: player, settings: settings,
+		wallStyle: wallStyle, wallImages: wallImages, videos: videos,
+		modWallChars: append([]rune{}, modWallChars...), modFloorChars: append([]rune{}, modFloorChars...),
+		modCeilingChar: modCeilingChar, uiStyle: uiStyle, modUIStyle: modUIStyle,
+	}
+}
+
+func restoreGameState(b *gameStateBackup) {
+	gameMap, worldFloors, floorDoors, doors = b.gameMap, b.worldFloors, b.floorDoors, b.doors
+	currentFloor, floorCount, defaultFloorSize = b.currentFloor, b.floorCount, b.defaultSize
+	coreTaken, gameWon, worldMode, mazeSize, openMode = b.coreTaken, b.gameWon, b.worldMode, b.mazeSize, b.openMode
+	shards, player, settings = b.shards, b.player, b.settings
+	wallStyle, wallImages, videos = b.wallStyle, b.wallImages, b.videos
+	modWallChars, modFloorChars, modCeilingChar = b.modWallChars, b.modFloorChars, b.modCeilingChar
+	if len(eggPatterns) > 1 {
+		eggPatterns[1] = b.eggPattern
+	}
+	uiStyle, modUIStyle = b.uiStyle, b.modUIStyle
+}
+
+func enterModPack(m ModInfo) (string, int) {
+	p := modResourcePath(m, "save")
+	if p == "" || m.World != "" {
+		if root, err := modDir(m.ID); err == nil && m.World != "" {
+			candidate := filepath.Clean(strings.ReplaceAll(m.World, "\\", "/"))
+			if !filepath.IsAbs(candidate) && !strings.HasPrefix(candidate, "..") {
+				p = filepath.Join(root, candidate)
+			}
+		}
+	}
+	if p == "" {
+		return "Map mod has no save resource", 1
+	}
+	if _, err := os.Stat(p); err != nil {
+		return "Map save missing: " + err.Error(), 1
+	}
+	if savedGameState == nil {
+		b := snapshotGameState()
+		b.eggPattern = eggPatterns[1]
+		savedGameState = b
+	}
+	activeModPack = m.ID
+	activeNPCs = loadModNPCs(m)
+	out, code := loadSaveFromPath(p)
+	if code != 0 {
+		activeModPack, activeNPCs = "", nil
+		restoreGameState(savedGameState)
+		savedGameState = nil
+		return out, code
+	}
+	return "Entered map mod " + m.ID + " (use 'mod exit' to return)\n" + out, 0
+}
+
+func exitModPack() (string, int) {
+	if savedGameState == nil {
+		return "No active map mod", 1
+	}
+	restoreGameState(savedGameState)
+	savedGameState = nil
+	activeModPack = ""
+	activeNPCs = nil
+	return "Exited map mod; original world restored", 0
 }

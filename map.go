@@ -20,6 +20,11 @@ type Map struct {
 
 	stairX int
 	stairY int
+	stairs []Stair
+
+	coreX   int
+	coreY   int
+	hasCore bool
 
 	startX int
 	startY int
@@ -76,7 +81,7 @@ func (m *Map) fillEggs(rng *rand.Rand) {
 	wg.Wait()
 	eggPatterns = pool
 	for i, c := range m.grid {
-		if c == '#' && rng.Float64() < 0.09 {
+		if c == '#' && rng.Float64() < 0.03 {
 			m.egg[i] = 1 + rng.Intn(eggPoolSize)
 		}
 	}

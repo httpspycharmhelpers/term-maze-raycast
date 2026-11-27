@@ -19,15 +19,16 @@ Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard
 - DDA raycasting with edge outlines: vertical `|`, horizontal `_` (`\` `/` when looking up/down), corners `·`
 - Distance-based floor ramp (`,` `.` `:` `-`) gives a cheap 2.5D ground plane
 - Ceiling is empty by default; a mod can supply a ceiling glyph
-- Stairs are rendered as a sloped half-wall (an inverted triangular prism) but are walkable: stepping on one teleports to the next floor
+- Up (`>`) and down (`<`) stairs are rendered as sloped walls; stepping on one moves between floors, keeping the player state unchanged. Closed doors use a fixed ASCII door texture with a frame and center mark instead of a plain `D`
 - Auto-scales to terminal size; no mojibake when the terminal is resized
 
 ## Maze and progression
 
-- Huge random maze, default 1001×1001, recursive backtracking; all paths are connected, no sealed-off areas
+- Default world: 10 floors of 200×200 cells, recursive backtracking; all paths are connected, no sealed-off areas
+- Each floor has a few random up/down stairs. `stairs [up|down]` places one ahead like `door`; `stairs list` and `stairs clear` are also available
 - `new infinite` or `new 1000000` switches to a lazy chunked endless world: 64×64 chunks are generated on demand from the seed, with deterministic openings on all four borders so adjacent chunks connect; negative coordinates work; a colorless ASCII progress bar is shown during large finite generation
 - Braiding removes extra walls to create loops
-- One shard per floor, 10 floors total. Face an egg wall and press `E`: each wall has a 3% chance to drop that floor's shard, and can only be searched once. Collect all 10 to complete the main quest
+- About 3% of wall cells are egg walls. Face one and press `E`: each wall has a 3% chance to drop one relic shard, and can only be searched once. Ten shards exist; the world core appears at the center of floor 10 and taking it wins the game
 - The explored area is remembered with fog-of-war and saved in RAMAP
 - Player spawns in the top-left corner; the start tile always has two open neighbors
 
@@ -51,13 +52,13 @@ Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard
 | 7 / 9 | Look up / down |
 | + / - | Widen / narrow FOV |
 | % | Toggle minimap (top-left quarter) |
-| E | Interact with the egg wall in front |
+| E | Search the wall in front / take the world core / talk to an NPC |
 | Space | Jump (gravity, no double jump) |
 | / | Open the command panel |
 | Esc / p | Pause menu |
 | q | Quit confirmation |
 
-The start menu offers Start, New World, Load Save, Settings, Mods, Saves, Help and Quit. All menu drawing is colorless ASCII.
+The start menu is a full-screen colorless ASCII UI that fills the remaining screen with blanks. It offers Start, New World (default 200×200), Load Save, Settings, Mods, Saves, Help and Quit. Terminal key help lives in the `help` command and Help menu, not in the startup status line.
 
 ## Command panel `/`
 
@@ -65,7 +66,7 @@ The start menu offers Start, New World, Load Save, Settings, Mods, Saves, Help a
 
 | Command | Description |
 | --- | --- |
-| new <size\|infinite> | Generate a new maze; 1000000 or `infinite` enables the endless world |
+| new <size\|infinite> [floors] | Generate a new world (default 200×200, 10 floors); 1000000 or `infinite` enables the endless world |
 | help | Show all commands |
 | clear | Clear command history |
 | where | Position, floor, shards, facing, pitch, height, FOV |
@@ -80,9 +81,11 @@ The start menu offers Start, New World, Load Save, Settings, Mods, Saves, Help a
 | party | Cycle wall ASCII style |
 | floorinfo | Current floor info |
 | space / space close | 200×200 flat mode / return to maze |
-| door [x y\|open\|close [all]\|list] | Place/open/close/list doors |
+| door [x y\|open\|close [all]\|list] | Place/open/close/list doors (fixed patterned texture) |
+| stairs [up\|down\|list\|clear] | Place a stair ahead, or list/clear stairs |
+| level [n\|new n size\|save n name\|load name n] | List/travel to floors, generate a floor, or save/load a single floor without changing player data |
 | bookmark [name] / goto [name] | Mark / teleport to a bookmark |
-| elevator [floor\|home\|list] | Change floor with fixed per-floor seeds |
+| elevator [floor\|home\|list] | Change floor with fixed per-floor seeds (`level` is the main multi-floor command) |
 | edit / edit off | Enter/leave edit mode |
 | grab [x y] / place [x y] | Grab / place a tile |
 | img load <file> [x y] | Paste image as color ASCII (`.png/.jpg/.gif` or text art) |
@@ -99,19 +102,19 @@ Edit mode keys: `2/8/4/6` or arrows move the cursor, `0` empty, `1` wall, `Space
 
 ## Saves (RAMAP)
 
-`RAMAP v0x04` stores: magic + version header, seed, size, floor, player position/angle/pitch/camera height, doors, grid, claimed egg walls, explored fog, shard progress, FOV, wall style, minimap state, egg indices and embedded ASCII media. Older v1/v2 files still load. Header validation rejects invalid saves.
+`RAMAP v0x04` stores one finite floor: header, seed, size, floor, player state, doors, grid, claimed egg walls, explored fog, shards, FOV, wall style, minimap state, egg indices and ASCII media. `RAMAP v0x05` stores a multi-floor world; only explored floors are written, and each floor keeps its own size, grid, doors, stairs and core flag. `level save <floor> [name]` / `level load <name> [floor]` handle a single-floor v0x04 file while preserving player data. Older v1/v2 files still load; header validation rejects invalid saves.
 
-The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete. Infinite worlds cannot be saved as RAMAP v0x04 yet; switch to a finite world first.
+The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete. Infinite worlds cannot be saved as RAMAP yet; switch to a finite world first.
 
 ## Mods
 
-Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A valid mod has a `manifest` (name / version / author / depends; missing fields show as `-` in the UI) and a `res/` directory. `res/init.r` uses `key=value` lines:
+Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A `manifest` declares `type=texture|asset|map` (default `texture`) plus `name` / `version` / `author` / `depends`; missing fields show as `-`.
 
-- `wall=wall.txt`, `floor=floor.txt`, `ceiling=ceiling.txt`, `egg=egg.txt` — ASCII overrides
-- `save=world.rmap` — a RAMAP save used by `mod use <id>`
-- `build=<shell command>` — build command for story/Go mods
+- **Texture/material pack** (`type=texture`): `res/init.r` keys `wall`, `floor`, `ceiling`, `egg` provide ASCII material overrides, similar to a texture pack or shader pack.
+- **Asset / UI patch set** (`type=asset`): `style=classic|bracket|hash` selects a built-in UI/game style from Settings. More assets can be layered through the same resource keys.
+- **Map / modpack** (`type=map`): `world=world.rmap` (or `save=...`) is a RAMAP save loaded by `mod use <id>`. `res/npcs.txt` lines `Name|X|Y|Dialogue` define NPCs shown on the minimap as `N` and activated with `E`. `mod exit` restores the original world exactly; disabling or exiting a pack never modifies the base game.
 
-Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id>` prints a warning and requires `--yes` before running the command. The Mods menu toggles enabled mods and shows their manifest details.
+`build=<shell command>` is a warning-gated build command. Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details.
 
 ## Build and run
 
@@ -125,12 +128,13 @@ GOOS=linux CGO_ENABLED=0 go build -o linux-amd64-term-maze-raycast-1.0.0 .
 GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags termux -o termux-arm64-term-maze-raycast-1.0.0 .
 
 BIN=./linux-amd64-term-maze-raycast-1.0.0   # or termux-arm64-...
-$BIN                  # default 1001x1001
-$BIN 600              # 601x601 (odd sizes are normalized)
+$BIN                  # default 10 floors of 200x200
+$BIN 500 --floors=3   # 3 floors of 501x501
+$BIN 600              # 10 floors of 601x601 (odd sizes are normalized)
 $BIN 2000             # larger
 $BIN 1000000          # lazy chunked infinite world
 $BIN -s world         # load ~/world.rmap at startup
 $BIN --save=~/a.rmap  # --save / --save= / -s= / -s<path>
 ```
 
-Minimap legend: `|` border, `#` wall, `%` egg wall, `I` image/video wall, `D` door, `P` player, space unexplored or empty.
+Minimap legend: border, `#` wall, `%` egg wall, `I` image/video wall, `D` door, `>`/`<` stairs, `@` world core, `N` NPC, `P` player, space unexplored or empty.

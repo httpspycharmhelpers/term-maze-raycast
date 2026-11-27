@@ -12,13 +12,13 @@ func TestParseArgs(t *testing.T) {
 		size int
 		save string
 	}{
-		{[]string{}, 1000, ""},
+		{[]string{}, 200, ""},
 		{[]string{"500"}, 500, ""},
-		{[]string{"-s", "world"}, 1000, "world"},
+		{[]string{"-s", "world"}, 200, "world"},
 		{[]string{"--save", "a.rmap", "800"}, 800, "a.rmap"},
-		{[]string{"--save=b.rmap"}, 1000, "b.rmap"},
-		{[]string{"-s=c.rmap"}, 1000, "c.rmap"},
-		{[]string{"-sd.rmap"}, 1000, "d.rmap"},
+		{[]string{"--save=b.rmap"}, 200, "b.rmap"},
+		{[]string{"-s=c.rmap"}, 200, "c.rmap"},
+		{[]string{"-sd.rmap"}, 200, "d.rmap"},
 	}
 	for _, c := range cases {
 		size, save := parseArgs(c.args)

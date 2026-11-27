@@ -20,12 +20,20 @@ func shardProgress() int {
 	return n
 }
 
-func interactEggWall() {
-	if currentFloor < 1 || currentFloor > shardCount {
-		return
+var stairLock bool
+var gameWon bool
+
+func nextShardIndex() int {
+	for i := range shards {
+		if !shards[i] {
+			return i
+		}
 	}
-	if shards[currentFloor-1] {
-		setStatus(fmt.Sprintf("Floor %d shard already found (%d/%d)", currentFloor, shardProgress(), shardCount))
+	return -1
+}
+
+func interactEggWall() {
+	if interactNPC() || interactCore() {
 		return
 	}
 	tx := int(player.x + math.Sin(player.angle))
@@ -38,24 +46,64 @@ func interactEggWall() {
 		setStatus("This wall was already searched")
 		return
 	}
+	gameMap.SetClaimed(tx, ty, 1)
 	if rand.Float64() >= 0.03 {
 		setStatus(fmt.Sprintf("Nothing in this wall... (%d/%d shards)", shardProgress(), shardCount))
 		return
 	}
-	gameMap.SetClaimed(tx, ty, 1)
-	shards[currentFloor-1] = true
-	msg := fmt.Sprintf("Shard %d/%d found on floor %d!", shardProgress(), shardCount, currentFloor)
+	idx := nextShardIndex()
+	if idx < 0 {
+		setStatus("All relic shards found; take the world core")
+		return
+	}
+	shards[idx] = true
+	msg := fmt.Sprintf("Shard %d/%d found!", shardProgress(), shardCount)
 	if shardProgress() == shardCount {
-		msg += " ALL SHARDS FOUND - maze master!"
+		msg += " ALL SHARDS FOUND - take the world core"
 	}
 	setStatus(msg)
 }
 
+func interactNPC() bool {
+	for _, npc := range activeNPCs {
+		dx := player.x - float64(npc.X)
+		dy := player.y - float64(npc.Y)
+		if dx*dx+dy*dy > 4 {
+			continue
+		}
+		setStatus(npc.Name + ": " + npc.Dialogue)
+		return true
+	}
+	return false
+}
+
+func interactCore() bool {
+	if !gameMap.hasCore || coreTaken || gameWon {
+		return false
+	}
+	dx := player.x - float64(gameMap.coreX)
+	dy := player.y - float64(gameMap.coreY)
+	if dx*dx+dy*dy > 4 {
+		return false
+	}
+	coreTaken = true
+	gameWon = true
+	setStatus("WORLD CORE TAKEN - YOU WIN!")
+	return true
+}
+
 func onStair() {
-	if currentFloor >= shardCount {
-		setStatus("Top floor reached")
+	if stairLock {
 		return
 	}
-	enterFloor(currentFloor + 1)
-	setStatus(fmt.Sprintf("Stairs up: floor %d, shard %d/%d", currentFloor, shardProgress(), shardCount))
+	_, up := stairAt(int(player.x), int(player.y))
+	target := currentFloor + map[bool]int{true: 1, false: -1}[up]
+	if target < 1 || target > floorCount {
+		setStatus(fmt.Sprintf("No %s stair here", map[bool]string{true: "higher", false: "lower"}[up]))
+		stairLock = true
+		return
+	}
+	switchFloor(target)
+	stairLock = true
+	setStatus(fmt.Sprintf("Stairs %s: floor %d, shards %d/%d", map[bool]string{true: "up", false: "down"}[up], currentFloor, shardProgress(), shardCount))
 }
