@@ -82,6 +82,7 @@ func removeDoorAt(x, y int) {
 	for i := range doors {
 		if doors[i].X == x && doors[i].Y == y {
 			doors = append(doors[:i], doors[i+1:]...)
+			syncDoors()
 			return
 		}
 	}
@@ -95,7 +96,12 @@ func placeDoor(x, y int) (string, int) {
 		return fmt.Sprintf("(%d,%d) already has a door", x, y), 1
 	}
 	doors = append(doors, Door{X: x, Y: y})
+	syncDoors()
 	return fmt.Sprintf("Door placed at (%d,%d)", x, y), 0
+}
+
+func syncDoors() {
+	gameMap.doors = append([]Door{}, doors...)
 }
 
 func doorListText() string {
@@ -233,11 +239,13 @@ func cmdDoor(args []string) (string, int) {
 					n++
 				}
 			}
+			syncDoors()
 			return fmt.Sprintf("Opened %d doors", n), 0
 		}
 		if x, y, ok := frontCell(); ok {
 			if i := doorIdxAt(x, y); i >= 0 {
 				doors[i].Open = true
+				syncDoors()
 				return fmt.Sprintf("Door #%d (%d,%d) opened", i, x, y), 0
 			}
 			return fmt.Sprintf("No door ahead at (%d,%d)", x, y), 1
@@ -252,11 +260,13 @@ func cmdDoor(args []string) (string, int) {
 					n++
 				}
 			}
+			syncDoors()
 			return fmt.Sprintf("Closed %d doors", n), 0
 		}
 		if x, y, ok := frontCell(); ok {
 			if i := doorIdxAt(x, y); i >= 0 {
 				doors[i].Open = false
+				syncDoors()
 				return fmt.Sprintf("Door #%d (%d,%d) closed", i, x, y), 0
 			}
 			return fmt.Sprintf("No door ahead at (%d,%d)", x, y), 1

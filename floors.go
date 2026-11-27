@@ -59,7 +59,8 @@ func initWorld(size, floors int, seed int64) {
 	}
 	gameMap = createFloor(1, size, seed)
 	worldFloors[1] = gameMap
-	floorDoors[1] = nil
+	doors = append([]Door{}, gameMap.doors...)
+	floorDoors[1] = append([]Door{}, doors...)
 }
 
 func createFloor(f, size int, seed int64) Map {
@@ -79,6 +80,7 @@ func createFloor(f, size int, seed int64) Map {
 	if f == floorCount {
 		m.placeCore()
 	}
+	m.addRandomDoors(f)
 	return m
 }
 
@@ -159,6 +161,7 @@ func switchFloor(f int) bool {
 		return false
 	}
 	if gameMap.width > 0 || len(worldFloors) > 0 {
+		gameMap.doors = append([]Door{}, doors...)
 		worldFloors[currentFloor] = gameMap
 		floorDoors[currentFloor] = append([]Door{}, doors...)
 	}
@@ -172,7 +175,11 @@ func switchFloor(f int) bool {
 		gameMap = createFloor(f, size, 0)
 		worldFloors[f] = gameMap
 	}
-	doors = append([]Door{}, floorDoors[f]...)
+	doors = append([]Door{}, gameMap.doors...)
+	if len(doors) == 0 {
+		doors = append([]Door{}, floorDoors[f]...)
+		gameMap.doors = append([]Door{}, doors...)
+	}
 	currentFloor = f
 	ensureShards(f)
 	if gameMap.width > 0 && isBlocked(int(player.x), int(player.y)) {
@@ -229,7 +236,7 @@ func cmdLevel(args []string) (string, int) {
 		}
 		if f == currentFloor {
 			gameMap = worldFloors[f]
-			doors = nil
+			doors = append([]Door{}, gameMap.doors...)
 		}
 		return fmt.Sprintf("Floor %d generated at %dx%d", f, size, size), 0
 	case "save":
@@ -345,5 +352,54 @@ func cmdStairs(args []string) (string, int) {
 		return fmt.Sprintf("Cleared %d stairs", n), 0
 	default:
 		return "Usage: stairs [up|down|list|clear]", 1
+	}
+}
+
+func (m *Map) addRandomDoors(f int) {
+	if m.infinite || m.width < 9 || m.height < 9 {
+		return
+	}
+	rng := rand.New(rand.NewSource(m.seed ^ int64(f)*0x85EBCA6B))
+	m.doors = nil
+	for y := 1; y < m.height-1; y++ {
+		for x := 1; x < m.width-1; x++ {
+			if m.Cell(x, y) != ' ' || m.EggAt(x, y) != 0 {
+				continue
+			}
+			if absInt(x-m.startX)+absInt(y-m.startY) < 8 {
+				continue
+			}
+			open := 0
+			for _, d := range [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+				if m.InBounds(x+d[0], y+d[1]) && m.Cell(x+d[0], y+d[1]) == ' ' {
+					open++
+				}
+			}
+			if open != 2 {
+				continue
+			}
+			if rng.Float64() >= 0.015 {
+				continue
+			}
+			tooClose := false
+			for _, door := range m.doors {
+				if absInt(door.X-x)+absInt(door.Y-y) < 3 {
+					tooClose = true
+					break
+				}
+			}
+			if !tooClose {
+				m.doors = append(m.doors, Door{X: x, Y: y})
+			}
+		}
+		for i := range m.doors {
+			for _, st := range m.stairs {
+				if st.X == m.doors[i].X && st.Y == m.doors[i].Y {
+					m.doors = append(m.doors[:i], m.doors[i+1:]...)
+					i--
+					break
+				}
+			}
+		}
 	}
 }

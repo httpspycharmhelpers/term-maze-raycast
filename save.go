@@ -421,6 +421,7 @@ func loadSaveFromPath(p string) (string, int) {
 	gameMap = *m
 	worldMode = false
 	doors = loadedDoors
+	gameMap.doors = append([]Door{}, doors...)
 	currentFloor = loadedFloor
 	openMode = false
 	fmtStr := "Loaded %s (%dx%d floor%d, seed %d)"

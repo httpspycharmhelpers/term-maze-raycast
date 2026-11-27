@@ -347,8 +347,8 @@ func dirText(a float64) string {
 }
 
 func cmdWhere(_ []string) (string, int) {
-	return fmt.Sprintf("Position (%d,%d)  Floor %d  Shards %d/%d  Facing %s (%.1f deg)  Pitch %.2f  Height %.2f  FOV %.2f",
-		int(player.x), int(player.y), currentFloor, shardProgress(), shardCount, dirText(player.angle), player.angle*180/math.Pi,
+	return fmt.Sprintf("Position (%d,%d)  Floor %d/%d (%dx%d)  Shards %d/%d  Facing %s (%.1f deg)  Pitch %.2f  Height %.2f  FOV %.2f",
+		int(player.x), int(player.y), currentFloor, floorCount, gameMap.width, gameMap.height, shardProgress(), shardCount, dirText(player.angle), player.angle*180/math.Pi,
 		player.pitch, player.camHeight, settings.FOV), 0
 }
 

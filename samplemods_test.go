@@ -1,0 +1,145 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func sampleWorldBytes(t *testing.T, home string) []byte {
+	t.Helper()
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+	worldMode = false
+	gameMap.regenSeed(31, 20261127)
+	player.init(float64(gameMap.startX)+0.5, float64(gameMap.startY)+0.5)
+	if out, code := cmdSave([]string{"sample_base"}); code != 0 {
+		t.Fatalf("sample base save failed: %s", out)
+	}
+	data, err := os.ReadFile(filepath.Join(home, "sample_base.rmap"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func sampleModZipFiles(save []byte) map[string]map[string]string {
+	return map[string]map[string]string{
+		"texture_pack.zip": {
+			"manifest":        "type: texture\nname: Sample Texture Pack\nversion: 1.0\nauthor: opencode\ndepends: none\n",
+			"res/init.r":      "wall=wall.txt\nfloor=floor.txt\nceiling=ceiling.txt\negg=egg.txt\n",
+			"res/wall.txt":    "#%X\n",
+			"res/floor.txt":   ".,:-\n",
+			"res/ceiling.txt": "'",
+			"res/egg.txt":     "AAAAAAAA\nABBBBBBA\nABCDDCBA\nABCDDCBA\nABCDDCBA\nABCDDCBA\nABBBBBBA\nAAAAAAAA\n",
+		},
+		"asset_ui_pack.zip": {
+			"manifest":     "type: asset\nname: Sample UI Pack\nversion: 1.0\nauthor: opencode\ndepends: none\nstyle: hash\n",
+			"res/init.r":   "style=hash\nwall=wall.txt\n",
+			"res/wall.txt": "#=#\n",
+		},
+		"map_modpack.zip": {
+			"manifest":     "type: map\nname: Sample Map Modpack\nversion: 1.0\nauthor: opencode\ndepends: none\nworld: world.rmap\n",
+			"res/init.r":   "npcs=npcs.txt\n",
+			"res/npcs.txt": "Guide|3|3|Welcome to the sample map modpack\n",
+			"world.rmap":   string(save),
+		},
+	}
+}
+
+func TestSampleModZipsManualAndCommandInstall(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	snap := snapshotWorldTest()
+	oldMods, oldNPCs, oldPack, oldSaved := installedMods, activeNPCs, activeModPack, savedGameState
+	defer func() {
+		restoreWorldTest(snap)
+		installedMods, activeNPCs, activeModPack, savedGameState = oldMods, oldNPCs, oldPack, oldSaved
+	}()
+
+	files := sampleModZipFiles(sampleWorldBytes(t, home))
+	zipDir := filepath.Join(home, "zip")
+	if err := os.MkdirAll(zipDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	zipPaths := map[string]string{}
+	for name, body := range files {
+		p := filepath.Join(zipDir, name)
+		writeZip(t, p, body)
+		zipPaths[name] = p
+	}
+	if os.Getenv("WRITE_SAMPLE_MODS") == "1" {
+		outDir := filepath.Join("examples", "mods")
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range files {
+			writeZip(t, filepath.Join(outDir, name), body)
+		}
+	}
+
+	root, err := modsRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manual := map[string]map[string]string{
+		"texture_pack":  {"manifest": files["texture_pack.zip"]["manifest"], "res/init.r": files["texture_pack.zip"]["res/init.r"], "res/wall.txt": files["texture_pack.zip"]["res/wall.txt"]},
+		"asset_ui_pack": {"manifest": files["asset_ui_pack.zip"]["manifest"], "res/init.r": files["asset_ui_pack.zip"]["res/init.r"]},
+		"map_modpack":   {"manifest": files["map_modpack.zip"]["manifest"], "res/init.r": files["map_modpack.zip"]["res/init.r"], "res/npcs.txt": files["map_modpack.zip"]["res/npcs.txt"], "world.rmap": files["map_modpack.zip"]["world.rmap"]},
+	}
+	for id, entries := range manual {
+		for rel, body := range entries {
+			p := filepath.Join(root, id, rel)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, id := range []string{"texture_pack", "asset_ui_pack", "map_modpack"} {
+		_ = os.Remove(filepath.Join(root, id+".zip"))
+	}
+	scanMods()
+	list, _ := cmdMod([]string{"list"})
+	for _, want := range []string{"texture_pack [off/texture]", "asset_ui_pack [off/asset]", "map_modpack [off/map]"} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("manual mod not detected (%s):\n%s", want, list)
+		}
+	}
+	if !strings.Contains(list, "Map Modpack") || !strings.Contains(list, "UI Pack") || !strings.Contains(list, "Texture Pack") {
+		t.Fatalf("manual mod names missing:\n%s", list)
+	}
+
+	for _, id := range []string{"texture_pack", "asset_ui_pack", "map_modpack"} {
+		if err := os.RemoveAll(filepath.Join(root, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	installedMods = nil
+	for _, name := range []string{"texture_pack.zip", "asset_ui_pack.zip", "map_modpack.zip"} {
+		if out, code := cmdMod([]string{"install", zipPaths[name]}); code != 0 {
+			t.Fatalf("cmdMod install %s failed: %s", name, out)
+		}
+	}
+	list, _ = cmdMod([]string{"list"})
+	for _, want := range []string{"texture_pack [on/texture]", "asset_ui_pack [on/asset]", "map_modpack [on/map]"} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("installed mod not detected (%s):\n%s", want, list)
+		}
+	}
+	if activeUIStyle() != 2 {
+		t.Fatalf("asset UI style not visible: %d", activeUIStyle())
+	}
+	if out, code := cmdMod([]string{"use", "map_modpack"}); code != 0 {
+		t.Fatalf("map mod use failed: %s", out)
+	}
+	if len(activeNPCs) != 1 {
+		t.Fatalf("map NPC missing: %+v", activeNPCs)
+	}
+	if out, code := cmdMod([]string{"exit"}); code != 0 {
+		t.Fatalf("map mod exit failed: %s", out)
+	}
+}

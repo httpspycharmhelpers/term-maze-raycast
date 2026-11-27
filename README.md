@@ -19,7 +19,7 @@ Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard
 - DDA raycasting with edge outlines: vertical `|`, horizontal `_` (`\` `/` when looking up/down), corners `·`
 - Distance-based floor ramp (`,` `.` `:` `-`) gives a cheap 2.5D ground plane
 - Ceiling is empty by default; a mod can supply a ceiling glyph
-- Up (`>`) and down (`<`) stairs are rendered as sloped walls; stepping on one moves between floors, keeping the player state unchanged. Closed doors use a fixed ASCII door texture with a frame and center mark instead of a plain `D`
+- Up (`>`) and down (`<`) stairs are rendered as sloped walls; stepping on one moves between floors, keeping the player state unchanged. Closed doors use a fixed ASCII door texture with a frame and center mark instead of a plain `D`. A few closed doors are generated in straight corridors; `door open all` opens them
 - Auto-scales to terminal size; no mojibake when the terminal is resized
 
 ## Maze and progression
@@ -69,7 +69,7 @@ The start menu is a full-screen colorless ASCII UI that fills the remaining scre
 | new <size\|infinite> [floors] | Generate a new world (default 200×200, 10 floors); 1000000 or `infinite` enables the endless world |
 | help | Show all commands |
 | clear | Clear command history |
-| where | Position, floor, shards, facing, pitch, height, FOV |
+| where | Position, floor/total floors and size, shards, facing, pitch, height, FOV |
 | home | Return to spawn |
 | tp x y | Teleport (walls and out-of-bounds are rejected) |
 | seed | Show map seed |
@@ -114,7 +114,7 @@ Mods are `.zip` archives installed with `mod install <file.zip>` and extracted u
 - **Asset / UI patch set** (`type=asset`): `style=classic|bracket|hash` selects a built-in UI/game style from Settings. More assets can be layered through the same resource keys.
 - **Map / modpack** (`type=map`): `world=world.rmap` (or `save=...`) is a RAMAP save loaded by `mod use <id>`. `res/npcs.txt` lines `Name|X|Y|Dialogue` define NPCs shown on the minimap as `N` and activated with `E`. `mod exit` restores the original world exactly; disabling or exiting a pack never modifies the base game.
 
-`build=<shell command>` is a warning-gated build command. Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details.
+`build=<shell command>` is a warning-gated build command. Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details. Ready-to-test sample zips are in `examples/mods/`: `texture_pack.zip`, `asset_ui_pack.zip` and `map_modpack.zip`; `WRITE_SAMPLE_MODS=1 go test ./...` regenerates them (and `WRITE_DEMO=1 go test ./...` writes `examples/demo_door.txt`), and `TestSampleModZipsManualAndCommandInstall` verifies both manual `~/mods/<id>/` installation and player-side `mod install <zip>` plus `mod list` detection.
 
 ## Build and run
 

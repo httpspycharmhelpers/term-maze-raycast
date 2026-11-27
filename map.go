@@ -21,6 +21,7 @@ type Map struct {
 	stairX int
 	stairY int
 	stairs []Stair
+	doors  []Door
 
 	coreX   int
 	coreY   int

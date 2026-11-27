@@ -26,6 +26,7 @@ type floorSaveData struct {
 	EggClaimed    []byte
 	Explored      []byte
 	Stairs        []Stair
+	Doors         []Door
 	StairX        int
 	StairY        int
 	CoreX         int
@@ -59,6 +60,7 @@ func encodeFloor(m Map) floorSaveData {
 		EggClaimed: append([]byte{}, m.eggClaimed...),
 		Explored:   append([]byte{}, m.explored...),
 		Stairs:     append([]Stair{}, m.stairs...),
+		Doors:      append([]Door{}, m.doors...),
 		StairX:     m.stairX,
 		StairY:     m.stairY,
 		CoreX:      m.coreX,
@@ -114,7 +116,7 @@ func writeWorldSave(p string) (string, int) {
 			continue
 		}
 		data.Floors[f] = encodeFloor(m)
-		data.Doors[f] = append([]Door{}, floorDoors[f]...)
+		data.Doors[f] = append([]Door{}, m.doors...)
 	}
 	var body bytes.Buffer
 	if err := gob.NewEncoder(&body).Encode(data); err != nil {
@@ -182,7 +184,11 @@ func loadWorldSave(data []byte) (string, int) {
 		return "World save has no active floor", 1
 	}
 	gameMap = m
-	doors = append([]Door{}, floorDoors[currentFloor]...)
+	doors = append([]Door{}, gameMap.doors...)
+	if len(doors) == 0 {
+		doors = append([]Door{}, floorDoors[currentFloor]...)
+		gameMap.doors = append([]Door{}, doors...)
+	}
 	openMode = false
 	return fmt.Sprintf("Loaded world (%d visited floors, floor %d)", len(worldFloors), currentFloor), 0
 }

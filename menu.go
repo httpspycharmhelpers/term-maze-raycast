@@ -378,7 +378,7 @@ func menuGenerate(size int) {
 func menuTitle() string {
 	switch menu.mode {
 	case menuStart:
-		return "TERM MAZE RAYCAST"
+		return fmt.Sprintf("TERM MAZE RAYCAST - %d FLOORS %dx%d", floorCount, defaultFloorSize, defaultFloorSize)
 	case menuPause:
 		return "PAUSED"
 	case menuSettings:
@@ -412,7 +412,8 @@ func menuHelpLines() []string {
 		"%       minimap on/off",
 		"space   jump",
 		"/       command panel",
-		"E       search wall / take world core",
+		"E       search wall / take world core / talk",
+		"level   list floors, new/save/load a floor",
 		"/ mod   install/list/enable mods",
 		"Esc     pause menu",
 		"q       quit",
