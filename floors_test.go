@@ -148,3 +148,59 @@ func TestStairsCommand(t *testing.T) {
 		t.Fatalf("stairs list failed: %q code=%d", out, code)
 	}
 }
+
+func TestDefaultWorldStairTravel(t *testing.T) {
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+
+	initWorld(31, 2, 4242)
+	stairLock = false
+	var up *Stair
+	for i := range gameMap.stairs {
+		if gameMap.stairs[i].Up {
+			up = &gameMap.stairs[i]
+			break
+		}
+	}
+	if up == nil {
+		t.Fatal("floor 1 has no up stair")
+	}
+	player.init(float64(up.X)+0.5, float64(up.Y)+0.5)
+	updatePlayer(0)
+	if currentFloor != 2 {
+		t.Fatalf("stair did not move to floor 2: %d", currentFloor)
+	}
+	if len(worldFloors) < 2 {
+		t.Fatalf("visited floors not kept: %d", len(worldFloors))
+	}
+	if !gameMap.hasCore {
+		t.Fatal("top floor has no core")
+	}
+	if out, _ := cmdWhere(nil); !strings.Contains(out, "Floor 2/2") {
+		t.Fatalf("where does not show floors: %s", out)
+	}
+}
+
+func TestToggleDoorAheadWithFive(t *testing.T) {
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+
+	m := Map{width: 9, height: 9, grid: make([]byte, 81), egg: make([]int, 81), eggClaimed: make([]byte, 81), explored: make([]byte, 81), startX: 3, startY: 3}
+	for i := range m.grid {
+		m.grid[i] = ' '
+	}
+	gameMap = m
+	doors = []Door{{X: 4, Y: 3}}
+	gameMap.doors = append([]Door{}, doors...)
+	player.init(3.5, 3.5)
+	player.angle = math.Pi / 2
+	if !toggleDoorAhead() || !doors[0].Open {
+		t.Fatalf("5 did not open door: %+v", doors)
+	}
+	if !toggleDoorAhead() || doors[0].Open {
+		t.Fatalf("5 did not close door: %+v", doors)
+	}
+	if gameMap.doors[0].Open {
+		t.Fatalf("door state not synced to map: %+v", gameMap.doors)
+	}
+}

@@ -19,7 +19,7 @@ Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard
 - DDA raycasting with edge outlines: vertical `|`, horizontal `_` (`\` `/` when looking up/down), corners `·`
 - Distance-based floor ramp (`,` `.` `:` `-`) gives a cheap 2.5D ground plane
 - Ceiling is empty by default; a mod can supply a ceiling glyph
-- Up (`>`) and down (`<`) stairs are rendered as sloped walls; stepping on one moves between floors, keeping the player state unchanged. Closed doors use a fixed ASCII door texture with a frame and center mark instead of a plain `D`. A few closed doors are generated in straight corridors; `door open all` opens them
+- Up (`>`) and down (`<`) stairs are rendered as sloped walls; stepping on one moves between floors, keeping the player state unchanged. Closed doors use a fixed ASCII door texture with a frame and center mark instead of a plain `D`. A few closed doors are generated in straight corridors; `5` toggles the door ahead; `door open all` opens every door
 - Auto-scales to terminal size; no mojibake when the terminal is resized
 
 ## Maze and progression
@@ -48,7 +48,7 @@ Only `ffmpeg` is required, and only for mp4. Images and GIFs use the Go standard
 | 2 / 8 | Forward / backward |
 | 4 / 6 | Strafe left / right |
 | 1 / 3 | Turn left / right |
-| 5 / 0 | Raise / lower camera |
+| 5 / 0 | Toggle a door ahead / raise camera; lower camera |
 | 7 / 9 | Look up / down |
 | + / - | Widen / narrow FOV |
 | % | Toggle minimap (top-left quarter) |

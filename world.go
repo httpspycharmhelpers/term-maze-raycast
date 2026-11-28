@@ -222,6 +222,22 @@ func handleEditKey(char rune, key keyboard.Key) bool {
 
 // ---- command ----
 
+func toggleDoorAhead() bool {
+	x, y, ok := frontCell()
+	if !ok {
+		setStatus("No position ahead")
+		return false
+	}
+	i := doorIdxAt(x, y)
+	if i < 0 {
+		return false
+	}
+	doors[i].Open = !doors[i].Open
+	syncDoors()
+	setStatus(fmt.Sprintf("Door #%d (%d,%d) %s", i, x, y, map[bool]string{true: "opened", false: "closed"}[doors[i].Open]))
+	return true
+}
+
 func cmdDoor(args []string) (string, int) {
 	if len(args) == 0 {
 		if x, y, ok := frontCell(); ok {

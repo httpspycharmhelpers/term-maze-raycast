@@ -203,7 +203,9 @@ func (player *Player) move() {
 			jumpNext = true
 
 		case '5':
-			player.camHeight = clampF(player.camHeight+heightStep, -2.0, 2.0)
+			if !toggleDoorAhead() {
+				player.camHeight = clampF(player.camHeight+heightStep, -2.0, 2.0)
+			}
 
 		case '0':
 			player.camHeight = clampF(player.camHeight-heightStep, -2.0, 2.0)

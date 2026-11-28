@@ -361,6 +361,7 @@ func (m *Map) addRandomDoors(f int) {
 	}
 	rng := rand.New(rand.NewSource(m.seed ^ int64(f)*0x85EBCA6B))
 	m.doors = nil
+	var candidates [][2]int
 	for y := 1; y < m.height-1; y++ {
 		for x := 1; x < m.width-1; x++ {
 			if m.Cell(x, y) != ' ' || m.EggAt(x, y) != 0 {
@@ -378,7 +379,8 @@ func (m *Map) addRandomDoors(f int) {
 			if open != 2 {
 				continue
 			}
-			if rng.Float64() >= 0.015 {
+			candidates = append(candidates, [2]int{x, y})
+			if rng.Float64() >= 0.04 {
 				continue
 			}
 			tooClose := false
@@ -392,14 +394,23 @@ func (m *Map) addRandomDoors(f int) {
 				m.doors = append(m.doors, Door{X: x, Y: y})
 			}
 		}
-		for i := range m.doors {
-			for _, st := range m.stairs {
-				if st.X == m.doors[i].X && st.Y == m.doors[i].Y {
-					m.doors = append(m.doors[:i], m.doors[i+1:]...)
-					i--
-					break
-				}
+	}
+	if len(m.doors) == 0 && len(candidates) > 0 {
+		c := candidates[rng.Intn(len(candidates))]
+		m.doors = append(m.doors, Door{X: c[0], Y: c[1]})
+	}
+	var kept []Door
+	for _, door := range m.doors {
+		onStair := false
+		for _, st := range m.stairs {
+			if st.X == door.X && st.Y == door.Y {
+				onStair = true
+				break
 			}
 		}
+		if !onStair {
+			kept = append(kept, door)
+		}
 	}
+	m.doors = kept
 }
