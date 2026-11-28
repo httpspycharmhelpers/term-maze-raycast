@@ -87,3 +87,12 @@ func TestListSaves(t *testing.T) {
 		t.Fatalf("unexpected order: %v", got)
 	}
 }
+
+func TestStartMenuTitleIsGameNameOnly(t *testing.T) {
+	old := menu.mode
+	defer func() { menu.mode = old }()
+	menu.mode = menuStart
+	if got := menuTitle(); got != "TERM MAZE RAYCAST" {
+		t.Fatalf("start menu title=%q", got)
+	}
+}

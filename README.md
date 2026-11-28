@@ -116,13 +116,13 @@ The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and d
 
 ## Mods
 
-Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A valid mod must contain both `manifest` and `res/init.r`; missing either is rejected before extraction. `mode` is an alias of `mod`. A `manifest` declares `type=texture|asset|map` (default `texture`) plus `name` / `version` / `author` / `depends`; missing fields show as `-`.
+Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A valid mod must contain both `manifest` and `res/init.r`; missing either is rejected. Both files are read in that order, and the mod must declare `game: term-maze-raycast` and `api: 1` to be considered compatible. `mode` is an alias of `mod`. A `manifest` declares `type=texture|asset|map` (default `texture`) plus `name` / `version` / `author` / `depends`; missing fields show as `-`. `mod check <id>` reports compatibility, resource paths and whether a build command is present.
 
 - **Texture/material pack** (`type=texture`): `res/init.r` keys `wall`, `floor`, `ceiling`, `egg`, `music` provide ASCII material overrides and an optional music payload, similar to a texture pack or shader pack.
 - **Asset / UI patch set** (`type=asset`): `style=classic|bracket|hash` selects a built-in UI/game style from Settings. More assets can be layered through the same resource keys.
 - **Map / modpack** (`type=map`): `world=world.rmap` (or `save=...`) is a RAMAP save loaded by `mod use <id>`. `res/npcs.txt` lines `Name|X|Y|Dialogue` define NPCs shown on the minimap as `N` and activated with `E`. `mod exit` restores the original world exactly; disabling or exiting a pack never modifies the base game.
 
-`build=<shell command>` is a warning-gated build command. Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details. Ready-to-test sample zips are in `examples/mods/`: `texture_pack.zip`, `asset_ui_pack.zip` and `map_modpack.zip`. `examples/command_help.txt` shows the in-game `help` output, and `examples/demo_door.txt` shows the door texture.
+For Go/story mods, put `build=<shell command>` in `res/init.r` together with the compatibility fields; `mod check <id>` validates the contract before building. Paths are relative to the mod directory and validated against traversal outside it. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details. Ready-to-test sample zips are in `examples/mods/`: `texture_pack.zip`, `asset_ui_pack.zip` and `map_modpack.zip`. `examples/command_help.txt` shows the in-game `help` output, and `examples/demo_door.txt` shows the door texture.
 
 ## Build and run
 

@@ -37,7 +37,7 @@ func TestModInstallAndToggle(t *testing.T) {
 	defer func() { installedMods = oldMods }()
 	zipPath := filepath.Join(dir, "pack.zip")
 	writeZip(t, zipPath, map[string]string{
-		"manifest":      "name: Test Pack\nversion: 1.2\nauthor: tester\ndepends: none\n",
+		"manifest":      "name: Test Pack\nversion: 1.2\nauthor: tester\ndepends: none\ngame: term-maze-raycast\napi: 1\n",
 		"res/init.r":    "wall=wall.txt\nfloor=floor.txt\n",
 		"res/wall.txt":  "abc\n",
 		"res/floor.txt": ".:-\n",
@@ -92,7 +92,7 @@ func TestModBuildWarnsBeforeExecution(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(modPath, "res"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(modPath, "manifest"), []byte("name: Builder\nversion: 1.0\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(modPath, "manifest"), []byte("name: Builder\nversion: 1.0\ngame: term-maze-raycast\napi: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(modPath, "res", "init.r"), []byte("build=echo BUILT > result.txt\n"), 0o644); err != nil {
@@ -143,5 +143,49 @@ func TestModeAliasWorks(t *testing.T) {
 	out, code := cmdMode([]string{"install", filepath.Join(dir, "missing.zip")})
 	if code == 0 || !strings.Contains(out, "Cannot open mod zip") {
 		t.Fatalf("mode alias failed: %q code=%d", out, code)
+	}
+}
+
+func TestModCompatibilityFieldsAreRequired(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	zipPath := filepath.Join(dir, "incompatible.zip")
+	writeZip(t, zipPath, map[string]string{
+		"manifest":     "name: Incompatible\nversion: 1.0\ngame: other-game\napi: 1\n",
+		"res/init.r":   "wall=wall.txt\n",
+		"res/wall.txt": "#\n",
+	})
+	if out, code := cmdMod([]string{"install", zipPath}); code == 0 || !strings.Contains(out, "incompatible") {
+		t.Fatalf("incompatible mod accepted: %q code=%d", out, code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mods", "incompatible")); err == nil {
+		t.Fatal("incompatible mod was not cleaned up")
+	}
+}
+
+func TestModCheckReportsCompatibleGoBuildContract(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	oldMods := installedMods
+	defer func() { installedMods = oldMods }()
+	modPath := filepath.Join(dir, "mods", "story")
+	if err := os.MkdirAll(filepath.Join(modPath, "res"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "type: asset\nname: Story\nversion: 1.0\ngame: term-maze-raycast\napi: 1\n"
+	if err := os.WriteFile(filepath.Join(modPath, "manifest"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	init := "build=go build -o storymod .\nnpcs=npcs.txt\n"
+	if err := os.WriteFile(filepath.Join(modPath, "res", "init.r"), []byte(init), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modPath, "res", "npcs.txt"), []byte("Guide|1|1|Hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scanMods()
+	out, code := cmdMode([]string{"check", "story"})
+	if code != 0 || !strings.Contains(out, "compatible") || !strings.Contains(out, "build=go build") {
+		t.Fatalf("mode check failed: %q code=%d", out, code)
 	}
 }

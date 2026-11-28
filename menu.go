@@ -378,7 +378,7 @@ func menuGenerate(size int) {
 func menuTitle() string {
 	switch menu.mode {
 	case menuStart:
-		return fmt.Sprintf("TERM MAZE RAYCAST - %d FLOORS %dx%d", floorCount, defaultFloorSize, defaultFloorSize)
+		return "TERM MAZE RAYCAST"
 	case menuPause:
 		return "PAUSED"
 	case menuSettings:

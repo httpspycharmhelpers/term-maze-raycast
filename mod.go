@@ -13,6 +13,8 @@ import (
 )
 
 const modsDirName = "mods"
+const modGameName = "term-maze-raycast"
+const modAPIVersion = "1"
 
 type ModInfo struct {
 	ID       string
@@ -22,6 +24,8 @@ type ModInfo struct {
 	Depends  string
 	Type     string
 	World    string
+	Game     string
+	API      string
 	Enabled  bool
 	Init     map[string]string
 	Manifest map[string]string
@@ -127,6 +131,32 @@ func validateModDir(dir, id string) error {
 	return nil
 }
 
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func modCompatibilityError(m ModInfo) error {
+	game := strings.ToLower(strings.TrimSpace(m.Game))
+	if game != modGameName {
+		return fmt.Errorf("mod %s is incompatible: game=%q, want %q", m.ID, blankDash(m.Game), modGameName)
+	}
+	api := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(m.API), "v"))
+	if api != modAPIVersion {
+		return fmt.Errorf("mod %s is incompatible: api=%q, want %q", m.ID, blankDash(m.API), modAPIVersion)
+	}
+	switch strings.ToLower(m.Type) {
+	case "texture", "asset", "map":
+	default:
+		return fmt.Errorf("mod %s has unknown type %q", m.ID, blankDash(m.Type))
+	}
+	return nil
+}
+
 func loadModInfo(id string) (ModInfo, error) {
 	dir, err := modDir(id)
 	if err != nil {
@@ -160,6 +190,11 @@ func loadModInfo(id string) (ModInfo, error) {
 	}
 	if m.World == "" {
 		m.World = m.Init["save"]
+	}
+	m.Game = firstNonEmpty(m.Init["game"], mf["game"])
+	m.API = firstNonEmpty(m.Init["api"], mf["api"])
+	if err := modCompatibilityError(m); err != nil {
+		return ModInfo{}, err
 	}
 	return m, nil
 }
@@ -303,7 +338,7 @@ func modWarn(m ModInfo) string {
 
 func cmdMod(args []string) (string, int) {
 	if len(args) == 0 {
-		return "Usage: mod list | info <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | exit | build <id> [--yes]", 1
+		return "Usage: mod list | info <id> | check <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | exit | build <id> [--yes]", 1
 	}
 	switch args[0] {
 	case "list":
@@ -345,8 +380,17 @@ func cmdMod(args []string) (string, int) {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		return fmt.Sprintf("ID=%s\nType=%s\nName=%s\nVersion=%s\nAuthor=%s\nDepends=%s\nWorld=%s\nNPCs=%d\nInit=%v",
-			m.ID, blankDash(m.Type), blankDash(m.Name), blankDash(m.Version), blankDash(m.Author), blankDash(m.Depends), blankDash(m.World), len(loadModNPCs(m)), keys), 0
+		return fmt.Sprintf("ID=%s\nType=%s\nName=%s\nVersion=%s\nAuthor=%s\nDepends=%s\nGame=%s\nAPI=%s\nWorld=%s\nNPCs=%d\nInit=%v",
+			m.ID, blankDash(m.Type), blankDash(m.Name), blankDash(m.Version), blankDash(m.Author), blankDash(m.Depends), blankDash(m.Game), blankDash(m.API), blankDash(m.World), len(loadModNPCs(m)), keys), 0
+	case "check":
+		if len(args) < 2 {
+			return "Usage: mod check <id>", 1
+		}
+		m, err := loadModInfo(args[1])
+		if err != nil {
+			return err.Error(), 1
+		}
+		return modCheck(m)
 	case "install":
 		if len(args) < 2 {
 			return "Usage: mod install <file.zip>", 1
@@ -425,6 +469,48 @@ func cmdMod(args []string) (string, int) {
 		return "Build complete\n" + string(out), 0
 	}
 	return "Unknown mod subcommand", 1
+}
+
+func modRootAssetPath(m ModInfo, rel string) string {
+	clean := filepath.Clean(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/"))
+	if clean == "." || filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
+		return ""
+	}
+	dir, err := modDir(m.ID)
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(dir, clean)
+	if fileExists(p) {
+		return p
+	}
+	return ""
+}
+
+func modCheck(m ModInfo) (string, int) {
+	var problems []string
+	if err := modCompatibilityError(m); err != nil {
+		problems = append(problems, err.Error())
+	}
+	for _, key := range []string{"wall", "floor", "ceiling", "egg", "music", "npcs"} {
+		if strings.TrimSpace(m.Init[key]) != "" && modResourcePath(m, key) == "" {
+			problems = append(problems, "resource missing: res/"+m.Init[key])
+		}
+	}
+	if strings.EqualFold(m.Type, "map") {
+		world := firstNonEmpty(m.Init["world"], m.Init["save"], m.Manifest["world"], m.Manifest["save"])
+		if world == "" || (modRootAssetPath(m, world) == "" && modResourcePath(m, world) == "") {
+			problems = append(problems, "map mod world save is missing")
+		}
+	}
+	if len(problems) > 0 {
+		return "Mod check failed:\n- " + strings.Join(problems, "\n- "), 1
+	}
+	build := m.Init["build"]
+	if build == "" {
+		build = "-"
+	}
+	return fmt.Sprintf("Mod %s compatible: type=%s game=%s api=%s build=%s", m.ID, m.Type, m.Game, m.API, build), 0
 }
 
 func cmdMode(args []string) (string, int) {

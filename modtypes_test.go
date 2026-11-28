@@ -31,7 +31,7 @@ func TestAssetAndMapModTypes(t *testing.T) {
 	}
 	zipPath := filepath.Join(home, "mappack.zip")
 	writeZip(t, zipPath, map[string]string{
-		"manifest":     "type: map\nname: Map Pack\nversion: 1.0\nworld: world.rmap\n",
+		"manifest":     "type: map\nname: Map Pack\nversion: 1.0\nworld: world.rmap\ngame: term-maze-raycast\napi: 1\n",
 		"res/init.r":   "style=bracket\nnpcs=npcs.txt\n",
 		"res/npcs.txt": "Guide|3|3|Welcome to the map pack\n",
 		"world.rmap":   string(data),

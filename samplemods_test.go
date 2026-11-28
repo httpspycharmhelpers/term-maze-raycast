@@ -27,7 +27,7 @@ func sampleWorldBytes(t *testing.T, home string) []byte {
 func sampleModZipFiles(save []byte) map[string]map[string]string {
 	return map[string]map[string]string{
 		"texture_pack.zip": {
-			"manifest":        "type: texture\nname: Sample Texture Pack\nversion: 1.0\nauthor: opencode\ndepends: none\n",
+			"manifest":        "type: texture\nname: Sample Texture Pack\nversion: 1.0\nauthor: opencode\ndepends: none\ngame: term-maze-raycast\napi: 1\n",
 			"res/init.r":      "wall=wall.txt\nfloor=floor.txt\nceiling=ceiling.txt\negg=egg.txt\n",
 			"res/wall.txt":    "#%X\n",
 			"res/floor.txt":   ".,:-\n",
@@ -35,12 +35,12 @@ func sampleModZipFiles(save []byte) map[string]map[string]string {
 			"res/egg.txt":     "AAAAAAAA\nABBBBBBA\nABCDDCBA\nABCDDCBA\nABCDDCBA\nABCDDCBA\nABBBBBBA\nAAAAAAAA\n",
 		},
 		"asset_ui_pack.zip": {
-			"manifest":     "type: asset\nname: Sample UI Pack\nversion: 1.0\nauthor: opencode\ndepends: none\nstyle: hash\n",
+			"manifest":     "type: asset\nname: Sample UI Pack\nversion: 1.0\nauthor: opencode\ndepends: none\ngame: term-maze-raycast\napi: 1\nstyle: hash\n",
 			"res/init.r":   "style=hash\nwall=wall.txt\n",
 			"res/wall.txt": "#=#\n",
 		},
 		"map_modpack.zip": {
-			"manifest":     "type: map\nname: Sample Map Modpack\nversion: 1.0\nauthor: opencode\ndepends: none\nworld: world.rmap\n",
+			"manifest":     "type: map\nname: Sample Map Modpack\nversion: 1.0\nauthor: opencode\ndepends: none\nworld: world.rmap\ngame: term-maze-raycast\napi: 1\n",
 			"res/init.r":   "npcs=npcs.txt\n",
 			"res/npcs.txt": "Guide|3|3|Welcome to the sample map modpack\n",
 			"world.rmap":   string(save),

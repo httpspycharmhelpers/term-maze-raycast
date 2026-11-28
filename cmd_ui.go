@@ -332,7 +332,7 @@ func cmdHelp(_ []string) (string, int) {
    img list | remove <id|all>  List / remove wall images
    video play <file> [x y]  mp4/gif/image/text frames on a wall
    video stop [id] | list | remove <id|all>  Control videos
-    mod list | info | install | enable | disable | remove | use | exit | build  Mods
+    mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
     mode                  Alias of mod (manifest first, then res/init.r)
 
    E                 Search wall / take core / talk to NPC
