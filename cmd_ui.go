@@ -337,7 +337,7 @@ func cmdHelp(_ []string) (string, int) {
     mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
     mode                  Alias of mod (manifest first, then res/init.r)
 
-    5                 Search wall / toggle door / fullscreen wall img+video (ESC exits)
+    5                 Search wall / toggle door / fullscreen img+video+mod projection (ESC exits)
     E                 Take core / talk to NPC / search wall
     Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
  }`

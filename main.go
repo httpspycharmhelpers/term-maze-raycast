@@ -132,6 +132,7 @@ func main() {
 		for _, v := range videos {
 			stopAudio(v.Audio)
 		}
+		stopAllProjections()
 	}()
 
 	fmt.Printf("\x1b[?1049h\x1b[2J\x1b[?25l")

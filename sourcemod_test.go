@@ -20,6 +20,12 @@ func TestOfficialX11asciiModContract(t *testing.T) {
 	if init["auto_build"] != "1" || !strings.Contains(init["build"], "go build -o x11ascii") {
 		t.Fatalf("bad build contract: %v", init)
 	}
+	if init["project"] != "wall" || init["project_x"] != "5" || init["project_y"] != "5" {
+		t.Fatalf("bad projection contract: %v", init)
+	}
+	if !strings.Contains(init["project_args"], "-source x11") {
+		t.Fatalf("bad projection args: %v", init)
+	}
 	if !strings.Contains(files["src/main.go"], "package main") {
 		t.Fatal("official x11ascii mod source is missing")
 	}

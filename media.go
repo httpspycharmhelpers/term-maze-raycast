@@ -326,6 +326,9 @@ func makeWallImage(lines []string, x, y int) WallImage {
 }
 
 func imgLinkAt(x, y int) (int, int, *WallImage) {
+	if im := projectionFrameAt(x, y); im != nil {
+		return 2, 0, im
+	}
 	for i := range videos {
 		v := &videos[i]
 		if v.X != x || v.Y != y || !v.Playing || len(v.Frames) == 0 {

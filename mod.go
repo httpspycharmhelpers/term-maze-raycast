@@ -353,6 +353,7 @@ func applyMods() {
 			}
 		}
 	}
+	syncProjections()
 }
 
 func modWarn(m ModInfo) string {
@@ -446,8 +447,10 @@ func cmdMod(args []string) (string, int) {
 				if autoBuild {
 					out, err := runModBuild(m)
 					if err != nil {
+						syncProjections()
 						return "Enabled " + id + " but auto build failed: " + err.Error() + "\n" + out, 0
 					}
+					syncProjections()
 					return "Enabled " + id + "\nAuto build complete\n" + out, 0
 				}
 			}
@@ -765,8 +768,10 @@ func modInstall(path string) (string, int) {
 	if autoBuild {
 		out, err := runModBuild(m)
 		if err != nil {
+			syncProjections()
 			return "Installed " + id + " but auto build failed: " + err.Error() + "\n" + out, 0
 		}
+		syncProjections()
 		note = "Auto build complete\n" + out
 	}
 	return "Installed " + id + ", manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m) + note, 0
