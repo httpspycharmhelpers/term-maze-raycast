@@ -45,9 +45,14 @@ type savedVideo struct {
 }
 
 type savedMedia struct {
-	Images []savedImage
-	Videos []savedVideo
+	Images    []savedImage
+	Videos    []savedVideo
+	Music     []byte
+	MusicName string
 }
+
+var gameMusic []byte
+var gameMusicName string
 
 func appendChunk(buf []byte, typ byte, payload []byte) []byte {
 	var size [4]byte
@@ -66,7 +71,7 @@ func linesToRunes(lines []string) [][]rune {
 }
 
 func snapshotMedia() []byte {
-	snap := savedMedia{}
+	snap := savedMedia{Music: append([]byte{}, gameMusic...), MusicName: gameMusicName}
 	for _, im := range wallImages {
 		snap.Images = append(snap.Images, savedImage{X: im.X, Y: im.Y, W: im.W, H: im.H, Lines: im.Lines, Colors: im.Colors})
 	}
@@ -91,6 +96,8 @@ func restoreMedia(data []byte) {
 	}
 	wallImages = nil
 	videos = nil
+	gameMusic = append([]byte{}, snap.Music...)
+	gameMusicName = snap.MusicName
 	for _, im := range snap.Images {
 		wallImages = append(wallImages, WallImage{X: im.X, Y: im.Y, W: im.W, H: im.H, Lines: im.Lines, Runes: linesToRunes(im.Lines), Colors: im.Colors})
 	}
@@ -220,6 +227,35 @@ func cmdLoad(args []string) (string, int) {
 		return err.Error(), 1
 	}
 	return loadSaveFromPath(p)
+}
+
+func cmdMusic(args []string) (string, int) {
+	if len(args) == 0 {
+		return "Usage: music load <file> | info | clear", 1
+	}
+	switch strings.ToLower(args[0]) {
+	case "load":
+		path := joinArgs(args[1:])
+		if path == "" {
+			return "Usage: music load <file>", 1
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "Music load failed: " + err.Error(), 1
+		}
+		gameMusic = append([]byte{}, data...)
+		gameMusicName = filepath.Base(path)
+		return fmt.Sprintf("Music loaded: %s (%d bytes)", gameMusicName, len(gameMusic)), 0
+	case "info":
+		if len(gameMusic) == 0 {
+			return "No music loaded", 0
+		}
+		return fmt.Sprintf("Music: %s (%d bytes)", blankDash(gameMusicName), len(gameMusic)), 0
+	case "clear":
+		gameMusic, gameMusicName = nil, ""
+		return "Music cleared", 0
+	}
+	return "Usage: music load <file> | info | clear", 1
 }
 
 func cmdRename(args []string) (string, int) {

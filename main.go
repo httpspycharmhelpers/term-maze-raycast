@@ -568,6 +568,7 @@ func drawStatus(w, h int) {
 func parseArgs(args []string) (size int, saveFile string) {
 	size = 200
 	requestedFloors = 0
+	positional := 0
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -595,7 +596,12 @@ func parseArgs(args []string) (size int, saveFile string) {
 			}
 		default:
 			if n, err := strconv.Atoi(a); err == nil && n > 0 {
-				size = n
+				if positional == 0 {
+					size = n
+				} else if positional == 1 {
+					requestedFloors = n
+				}
+				positional++
 			}
 		}
 	}

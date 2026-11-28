@@ -92,6 +92,9 @@ func TestModBuildWarnsBeforeExecution(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(modPath, "res"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(modPath, "manifest"), []byte("name: Builder\nversion: 1.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(modPath, "res", "init.r"), []byte("build=echo BUILT > result.txt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -109,5 +112,36 @@ func TestModBuildWarnsBeforeExecution(t *testing.T) {
 	}
 	if data, err := os.ReadFile(filepath.Join(modPath, "result.txt")); err != nil || strings.TrimSpace(string(data)) != "BUILT" {
 		t.Fatalf("build did not run: %q %v", data, err)
+	}
+}
+
+func TestModRejectsMissingManifestOrInit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	noManifest := filepath.Join(dir, "no_manifest.zip")
+	writeZip(t, noManifest, map[string]string{"res/init.r": "wall=abc\n"})
+	if out, code := cmdMod([]string{"install", noManifest}); code == 0 || !strings.Contains(out, "manifest is missing") {
+		t.Fatalf("missing manifest accepted: %q code=%d", out, code)
+	}
+	noInit := filepath.Join(dir, "no_init.zip")
+	writeZip(t, noInit, map[string]string{"manifest": "name: Bad\n"})
+	if out, code := cmdMod([]string{"install", noInit}); code == 0 || !strings.Contains(out, "init.r is missing") {
+		t.Fatalf("missing init.r accepted: %q code=%d", out, code)
+	}
+	mods, err := os.ReadDir(filepath.Join(dir, "mods"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mods) != 0 {
+		t.Fatalf("invalid mods were extracted: %v", mods)
+	}
+}
+
+func TestModeAliasWorks(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	out, code := cmdMode([]string{"install", filepath.Join(dir, "missing.zip")})
+	if code == 0 || !strings.Contains(out, "Cannot open mod zip") {
+		t.Fatalf("mode alias failed: %q code=%d", out, code)
 	}
 }

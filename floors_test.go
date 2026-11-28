@@ -204,3 +204,39 @@ func TestToggleDoorAheadWithFive(t *testing.T) {
 		t.Fatalf("door state not synced to map: %+v", gameMap.doors)
 	}
 }
+
+func TestLevelManagementNewSizeSwitchSaveLoad(t *testing.T) {
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+	t.Setenv("HOME", t.TempDir())
+
+	initWorld(31, 2, 4242)
+	if out, code := cmdLevel([]string{"new", "4", "25"}); code != 0 || !strings.Contains(out, "4 generated at 25x25") {
+		t.Fatalf("level new failed: %q code=%d", out, code)
+	}
+	if floorCount != 4 || worldFloors[4].width != 25 {
+		t.Fatalf("new floor not recorded: floors=%d size=%d", floorCount, worldFloors[4].width)
+	}
+	if out, code := cmdLevel([]string{"4"}); code != 0 || !strings.Contains(out, "floor 4") {
+		t.Fatalf("level switch failed: %q code=%d", out, code)
+	}
+	if currentFloor != 4 || gameMap.width != 25 {
+		t.Fatalf("switch did not load new size: floor=%d size=%d", currentFloor, gameMap.width)
+	}
+	if out, code := cmdLevel([]string{"save", "4", "f4"}); code != 0 || !strings.Contains(out, "floor 4") {
+		t.Fatalf("level save failed: %q code=%d", out, code)
+	}
+	worldFloors[4] = createFloor(4, 31, 4242)
+	if out, code := cmdLevel([]string{"load", "f4", "4"}); code != 0 || !strings.Contains(out, "floor 4") {
+		t.Fatalf("level load failed: %q code=%d", out, code)
+	}
+	if worldFloors[4].width != 25 {
+		t.Fatalf("loaded floor size not restored: %d", worldFloors[4].width)
+	}
+	if out, code := cmdNewWorld([]string{"41", "6"}); code != 0 || !strings.Contains(out, "New world: 6 floors 41x41") {
+		t.Fatalf("new with size and floors failed: %q code=%d", out, code)
+	}
+	if floorCount != 6 || gameMap.width != 41 {
+		t.Fatalf("new args ignored: floors=%d size=%d", floorCount, gameMap.width)
+	}
+}

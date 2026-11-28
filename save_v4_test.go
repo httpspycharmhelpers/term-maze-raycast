@@ -14,10 +14,12 @@ func TestRAMAPV4RoundTrip(t *testing.T) {
 	oldMap, oldFloor, oldShards := gameMap, currentFloor, shards
 	oldFOV, oldMini, oldStyle := settings.FOV, settings.showMinimap, wallStyle
 	oldImages := wallImages
+	oldMusic, oldMusicName := gameMusic, gameMusicName
 	defer func() {
 		gameMap, currentFloor, shards = oldMap, oldFloor, oldShards
 		settings.FOV, settings.showMinimap, wallStyle = oldFOV, oldMini, oldStyle
 		wallImages = oldImages
+		gameMusic, gameMusicName = oldMusic, oldMusicName
 	}()
 
 	gameMap.regenSeed(51, 61)
@@ -34,6 +36,13 @@ func TestRAMAPV4RoundTrip(t *testing.T) {
 	gameMap.explored[10] = 1
 	gameMap.eggClaimed[11] = 1
 	wallImages = []WallImage{{X: 2, Y: 3, W: 2, H: 1, Lines: []string{"AB"}, Runes: [][]rune{{'A', 'B'}}}}
+	musicPath := filepath.Join(dir, "theme.bin")
+	if err := os.WriteFile(musicPath, []byte("MUSIC-BYTES"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := cmdMusic([]string{"load", musicPath}); code != 0 || !strings.Contains(out, "theme.bin") {
+		t.Fatalf("music load failed: %q code=%d", out, code)
+	}
 
 	if out, code := cmdSave([]string{"v4test"}); code != 0 {
 		t.Fatalf("save failed: %s", out)
@@ -52,6 +61,7 @@ func TestRAMAPV4RoundTrip(t *testing.T) {
 	settings.FOV = 1.0
 	settings.showMinimap = false
 	wallImages = nil
+	gameMusic, gameMusicName = nil, ""
 	if out, code := cmdLoad([]string{"v4test"}); code != 0 {
 		t.Fatalf("load failed: %s", out)
 	}
@@ -69,6 +79,9 @@ func TestRAMAPV4RoundTrip(t *testing.T) {
 	}
 	if len(wallImages) != 1 || strings.Join(wallImages[0].Lines, "") != "AB" {
 		t.Fatalf("media not restored: %+v", wallImages)
+	}
+	if string(gameMusic) != "MUSIC-BYTES" || gameMusicName != "theme.bin" {
+		t.Fatalf("music not restored: %q %q", gameMusicName, gameMusic)
 	}
 }
 

@@ -283,9 +283,12 @@ var builtins = map[string]builtinFunc{
 	"load":      cmdLoad,
 	"rename":    cmdRename,
 	"file":      cmdFile,
+	"music":     cmdMusic,
 	"door":      cmdDoor,
 	"stairs":    cmdStairs,
 	"level":     cmdLevel,
+	"version":   cmdVersion,
+	"mode":      cmdMode,
 	"bookmark":  cmdBookmark,
 	"goto":      cmdGoto,
 	"elevator":  cmdElevator,
@@ -302,7 +305,9 @@ func cmdHelp(_ []string) (string, int) {
    help              Show help      clear Clear history
    where             Position / floor count / facing / shards
    home              Return to spawn   tp x y Teleport
-   seed              Show map seed
+    seed              Show map seed
+    version           Show build marker and active feature set
+
    fov [value|wide|normal|+| -]  FOV 0.5~5
    height [value|high|low|ground|+| -]
    reset             Reset pitch and height
@@ -320,12 +325,16 @@ func cmdHelp(_ []string) (string, int) {
    place [x y]       Place grabbed tile
    save [name]       Save as ~/name.rmap (RAMAP)
    load [name]       Load ~/name.rmap
-   file <path>       Identify save / ELF / unknown
+    file <path>       Identify save / ELF / unknown
+    music load <file> | info | clear  RAMAP music payload
+
    img load <file> [x y]  Color ASCII from png/jpg/gif or text art
    img list | remove <id|all>  List / remove wall images
    video play <file> [x y]  mp4/gif/image/text frames on a wall
    video stop [id] | list | remove <id|all>  Control videos
-   mod list | info | install | enable | disable | remove | use | exit | build  Mods
+    mod list | info | install | enable | disable | remove | use | exit | build  Mods
+    mode                  Alias of mod (manifest first, then res/init.r)
+
    E                 Search wall / take core / talk to NPC
    Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
 }`, 0

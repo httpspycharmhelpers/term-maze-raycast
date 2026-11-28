@@ -96,21 +96,23 @@ The start menu is a full-screen colorless ASCII UI that fills the remaining scre
 | load [name] | Load `~/name.rmap` |
 | rename <old> <new> | Rename a save |
 | file <path> | Identify game save / ELF / unknown |
-| mod ... | Install and manage zip mods (see below) |
+| mod ... / mode ... | Install and manage zip mods; `mode` is an alias (see below) |
+| version | Show build marker and active feature set |
+| music load <file> / info / clear | Store a music payload in RAMAP |
 
 Edit mode keys: `2/8/4/6` or arrows move the cursor, `0` empty, `1` wall, `Space` toggle, `D` door, `G` grab, `P` place, `Q` quit.
 
 ## Saves (RAMAP)
 
-`RAMAP v0x04` stores one finite floor: header, seed, size, floor, player state, doors, grid, claimed egg walls, explored fog, shards, FOV, wall style, minimap state, egg indices and ASCII media. `RAMAP v0x05` stores a multi-floor world; only explored floors are written, and each floor keeps its own size, grid, doors, stairs and core flag. `level save <floor> [name]` / `level load <name> [floor]` handle a single-floor v0x04 file while preserving player data. Older v1/v2 files still load; header validation rejects invalid saves.
+`RAMAP v0x04` stores one finite floor: header, seed, size, floor, player state, doors, grid, claimed egg walls, explored fog, shards, FOV, wall style, minimap state, egg indices, ASCII media and a music payload. `RAMAP v0x05` stores a multi-floor world; only explored floors are written, and each floor keeps its own size, grid, doors, stairs and core flag. `level save <floor> [name]` / `level load <name> [floor]` handle a single-floor v0x04 file while preserving player data. Older v1/v2 files still load; header validation rejects invalid saves.
 
 The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete. Infinite worlds cannot be saved as RAMAP yet; switch to a finite world first.
 
 ## Mods
 
-Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A `manifest` declares `type=texture|asset|map` (default `texture`) plus `name` / `version` / `author` / `depends`; missing fields show as `-`.
+Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A valid mod must contain both `manifest` and `res/init.r`; missing either is rejected before extraction. `mode` is an alias of `mod`. A `manifest` declares `type=texture|asset|map` (default `texture`) plus `name` / `version` / `author` / `depends`; missing fields show as `-`.
 
-- **Texture/material pack** (`type=texture`): `res/init.r` keys `wall`, `floor`, `ceiling`, `egg` provide ASCII material overrides, similar to a texture pack or shader pack.
+- **Texture/material pack** (`type=texture`): `res/init.r` keys `wall`, `floor`, `ceiling`, `egg`, `music` provide ASCII material overrides and an optional music payload, similar to a texture pack or shader pack.
 - **Asset / UI patch set** (`type=asset`): `style=classic|bracket|hash` selects a built-in UI/game style from Settings. More assets can be layered through the same resource keys.
 - **Map / modpack** (`type=map`): `world=world.rmap` (or `save=...`) is a RAMAP save loaded by `mod use <id>`. `res/npcs.txt` lines `Name|X|Y|Dialogue` define NPCs shown on the minimap as `N` and activated with `E`. `mod exit` restores the original world exactly; disabling or exiting a pack never modifies the base game.
 
@@ -121,15 +123,18 @@ Mods are `.zip` archives installed with `mod install <file.zip>` and extracted u
 Requires Go 1.22+. `ffmpeg` is only needed for mp4. On Linux: `apt install golang ffmpeg` (or `dnf` / `pacman`). On Termux: `pkg install golang ffmpeg`.
 
 ```sh
-# Linux build (artifact name: platform-name-version)
-GOOS=linux CGO_ENABLED=0 go build -o linux-amd64-term-maze-raycast-1.0.0 .
+# Rebuilds ./term-maze-raycast plus all dist/ artifacts (platform-name-version)
+./build.sh
 
-# Termux build (Android/arm64; GOOS/GOARCH can be omitted inside Termux)
-GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags termux -o termux-arm64-term-maze-raycast-1.0.0 .
+# Individual builds, if needed
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o dist/linux-arm64-term-maze-raycast-1.0.0 .
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/linux-amd64-term-maze-raycast-1.0.0 .
+GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags termux -o dist/termux-arm64-term-maze-raycast-1.0.0 .
 
-BIN=./linux-amd64-term-maze-raycast-1.0.0   # or termux-arm64-...
+BIN=./term-maze-raycast   # or a dist/ artifact
 $BIN                  # default 10 floors of 200x200
 $BIN 500 --floors=3   # 3 floors of 501x501
+$BIN 41 6             # 6 floors of 41x41 (positional size, then floors)
 $BIN 600              # 10 floors of 601x601 (odd sizes are normalized)
 $BIN 2000             # larger
 $BIN 1000000          # lazy chunked infinite world

@@ -94,6 +94,39 @@ func readModFile(dir string, names ...string) (string, string) {
 	return "", ""
 }
 
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+func modManifestFile(dir string) string {
+	for _, name := range []string{"manifest", "manifest.txt", "manifest.json"} {
+		if p := filepath.Join(dir, name); fileExists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func modInitFile(dir string) string {
+	for _, name := range []string{"init.r", "init.txt"} {
+		if p := filepath.Join(filepath.Join(dir, "res"), name); fileExists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func validateModDir(dir, id string) error {
+	if modManifestFile(dir) == "" {
+		return fmt.Errorf("mod %s is invalid: manifest is missing", id)
+	}
+	if modInitFile(dir) == "" {
+		return fmt.Errorf("mod %s is invalid: res/init.r is missing", id)
+	}
+	return nil
+}
+
 func loadModInfo(id string) (ModInfo, error) {
 	dir, err := modDir(id)
 	if err != nil {
@@ -102,6 +135,9 @@ func loadModInfo(id string) (ModInfo, error) {
 	st, err := os.Stat(dir)
 	if err != nil || !st.IsDir() {
 		return ModInfo{}, fmt.Errorf("no mod named %s", id)
+	}
+	if err := validateModDir(dir, id); err != nil {
+		return ModInfo{}, err
 	}
 	_, body := readModFile(dir, "manifest", "manifest.txt", "manifest.json")
 	mf := parseKeyValues(body)
@@ -249,6 +285,12 @@ func applyMods() {
 				}
 			}
 		}
+		if p := modResourcePath(m, "music"); p != "" {
+			if data, err := os.ReadFile(p); err == nil {
+				gameMusic = append([]byte{}, data...)
+				gameMusicName = filepath.Base(p)
+			}
+		}
 	}
 }
 
@@ -385,6 +427,10 @@ func cmdMod(args []string) (string, int) {
 	return "Unknown mod subcommand", 1
 }
 
+func cmdMode(args []string) (string, int) {
+	return cmdMod(args)
+}
+
 func blankDash(s string) string {
 	if s == "" {
 		return "-"
@@ -418,6 +464,7 @@ func modInstall(path string) (string, int) {
 		return "Mod already exists: " + id, 1
 	}
 	total := int64(0)
+	names := map[string]bool{}
 	for _, f := range zr.File {
 		name := filepath.Clean(strings.ReplaceAll(f.Name, "\\", "/"))
 		if filepath.IsAbs(name) || strings.HasPrefix(name, "..") {
@@ -427,6 +474,13 @@ func modInstall(path string) (string, int) {
 		if total > 128<<20 {
 			return "Mod larger than 128MB, refused", 1
 		}
+		names[name] = true
+	}
+	if !names["manifest"] && !names["manifest.txt"] && !names["manifest.json"] {
+		return "Mod is invalid: manifest is missing", 1
+	}
+	if !names["res/init.r"] && !names["res/init.txt"] {
+		return "Mod is invalid: res/init.r is missing", 1
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "Cannot create mod directory: " + err.Error(), 1
@@ -469,7 +523,8 @@ func modInstall(path string) (string, int) {
 	applyMods()
 	m, err := loadModInfo(id)
 	if err != nil {
-		return "Installed " + id + " but manifest is missing (UI will show blanks)", 0
+		_ = os.RemoveAll(dir)
+		return "Install failed: " + err.Error(), 1
 	}
 	return "Installed " + id + ", manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m), 0
 }

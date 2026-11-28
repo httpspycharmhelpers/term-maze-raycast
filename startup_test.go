@@ -8,22 +8,27 @@ import (
 
 func TestParseArgs(t *testing.T) {
 	cases := []struct {
-		args []string
-		size int
-		save string
+		args   []string
+		size   int
+		save   string
+		floors int
 	}{
-		{[]string{}, 200, ""},
-		{[]string{"500"}, 500, ""},
-		{[]string{"-s", "world"}, 200, "world"},
-		{[]string{"--save", "a.rmap", "800"}, 800, "a.rmap"},
-		{[]string{"--save=b.rmap"}, 200, "b.rmap"},
-		{[]string{"-s=c.rmap"}, 200, "c.rmap"},
-		{[]string{"-sd.rmap"}, 200, "d.rmap"},
+		{[]string{}, 200, "", 0},
+		{[]string{"500"}, 500, "", 0},
+		{[]string{"-s", "world"}, 200, "world", 0},
+		{[]string{"--save", "a.rmap", "800"}, 800, "a.rmap", 0},
+		{[]string{"--save=b.rmap"}, 200, "b.rmap", 0},
+		{[]string{"-s=c.rmap"}, 200, "c.rmap", 0},
+		{[]string{"-sd.rmap"}, 200, "d.rmap", 0},
+		{[]string{"-f", "7", "41"}, 41, "", 7},
+		{[]string{"--floors", "9"}, 200, "", 9},
+		{[]string{"--floors=5", "--save=z"}, 200, "z", 5},
+		{[]string{"41", "6"}, 41, "", 6},
 	}
 	for _, c := range cases {
 		size, save := parseArgs(c.args)
-		if size != c.size || save != c.save {
-			t.Fatalf("parseArgs(%v)=(%d,%q), want (%d,%q)", c.args, size, save, c.size, c.save)
+		if size != c.size || save != c.save || requestedFloors != c.floors {
+			t.Fatalf("parseArgs(%v)=(%d,%q,%d), want (%d,%q,%d)", c.args, size, save, requestedFloors, c.size, c.save, c.floors)
 		}
 	}
 }
