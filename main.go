@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/eiannone/keyboard"
 	"golang.org/x/sys/unix"
 )
 
@@ -58,6 +60,19 @@ func main() {
 		}
 	}
 	defer restoreTermios()
+
+	interactiveCommandRunner = func(path string, args []string) error {
+		_ = keyboard.Close()
+		restoreTermios()
+		fmt.Print("\x1b[0m\x1b[?25h\x1b[?1049l")
+		defer func() {
+			fmt.Print("\x1b[?1049h\x1b[2J\x1b[?25l")
+			_ = keyboard.Open()
+		}()
+		c := exec.Command(path, args...)
+		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return c.Run()
+	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)
@@ -157,7 +172,7 @@ func main() {
 			dt = 0.05
 		}
 		lastFrame = now
-		if menu.mode == menuOff {
+		if menu.mode == menuOff && currentFullscreenMedia() == nil {
 			updatePlayer(dt)
 		}
 
@@ -212,6 +227,12 @@ func ensureBuffers(w, h int) (resized bool) {
 func render() {
 	w, h := screen.width, screen.height
 	resized := ensureBuffers(w, h)
+
+	if im := currentFullscreenMedia(); im != nil {
+		drawFullscreenMedia(w, h, im)
+		flushFrame(w, h, resized)
+		return
+	}
 
 	dirX := math.Sin(player.angle)
 	dirY := math.Cos(player.angle)
@@ -416,6 +437,10 @@ func render() {
 	drawCmdPanel(w, h)
 	drawMenu(w, h)
 
+	flushFrame(w, h, resized)
+}
+
+func flushFrame(w, h int, resized bool) {
 	frameBuf = frameBuf[:0]
 	if resized {
 		frameBuf = append(frameBuf, '\x1b', '[', '2', 'J')

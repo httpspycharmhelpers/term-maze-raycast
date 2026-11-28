@@ -222,6 +222,9 @@ func runCmd(args []string, stdin []byte) cmdResult {
 		out, code := safeBuiltin(name, h, args[1:])
 		return cmdResult{text: out, code: code}
 	}
+	if spec, ok := findEnabledModCommand(name); ok {
+		return runModCommand(spec, args[1:], stdin)
+	}
 	if isUnimplemented(name) {
 		return cmdResult{text: fmt.Sprintf("%s: not implemented yet", name), code: 1}
 	}

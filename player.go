@@ -184,7 +184,9 @@ func (player *Player) move() {
 			openMenu(menuConfirm)
 
 		case '\x1b':
-			openMenu(menuPause)
+			if !exitFullscreenMedia() {
+				openMenu(menuPause)
+			}
 
 		case '/':
 			ui.buf = ui.buf[:0]
@@ -203,9 +205,7 @@ func (player *Player) move() {
 			jumpNext = true
 
 		case '5':
-			if !toggleDoorAhead() {
-				player.camHeight = clampF(player.camHeight+heightStep, -2.0, 2.0)
-			}
+			interactKey5()
 
 		case '0':
 			player.camHeight = clampF(player.camHeight-heightStep, -2.0, 2.0)
@@ -238,4 +238,23 @@ func (player *Player) move() {
 			}
 		}
 	}
+}
+
+func interactKey5() {
+	if fullscreenMediaOn {
+		return
+	}
+	if x, y, ok := frontCell(); ok {
+		if enterFullscreenMedia(x, y) {
+			setStatus("Fullscreen wall media (ESC to exit)")
+			return
+		}
+	}
+	if toggleDoorAhead() {
+		return
+	}
+	if interactEggWall() {
+		return
+	}
+	player.camHeight = clampF(player.camHeight+heightStep, -2.0, 2.0)
 }

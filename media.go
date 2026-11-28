@@ -38,6 +38,81 @@ type Video struct {
 var wallImages []WallImage
 var videos []Video
 
+var fullscreenMediaOn bool
+var fullscreenMediaX, fullscreenMediaY int
+
+func enterFullscreenMedia(x, y int) bool {
+	_, _, im := imgLinkAt(x, y)
+	if im == nil {
+		return false
+	}
+	fullscreenMediaOn = true
+	fullscreenMediaX, fullscreenMediaY = x, y
+	return true
+}
+
+func exitFullscreenMedia() bool {
+	if !fullscreenMediaOn {
+		return false
+	}
+	fullscreenMediaOn = false
+	return true
+}
+
+func currentFullscreenMedia() *WallImage {
+	if !fullscreenMediaOn {
+		return nil
+	}
+	_, _, im := imgLinkAt(fullscreenMediaX, fullscreenMediaY)
+	if im == nil {
+		fullscreenMediaOn = false
+		return nil
+	}
+	return im
+}
+
+func drawFullscreenMedia(w, h int, im *WallImage) {
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			rows[y][x] = ' '
+			colorRows[y][x] = 0
+		}
+	}
+	if im == nil || im.H == 0 || im.W == 0 {
+		return
+	}
+	ox := (w - im.W) / 2
+	oy := (h - im.H) / 2
+	if ox < 0 {
+		ox = 0
+	}
+	if oy < 0 {
+		oy = 0
+	}
+	for y := 0; y < im.H && oy+y < h; y++ {
+		for x := 0; x < im.W && ox+x < w; x++ {
+			rows[oy+y][ox+x] = im.Runes[y][x]
+			if y < len(im.Colors) && x < len(im.Colors[y]) {
+				colorRows[oy+y][ox+x] = im.Colors[y][x]
+			}
+		}
+	}
+	if h > 0 {
+		hint := "ESC exit fullscreen"
+		r := rows[h-1]
+		for i := range r {
+			r[i] = ' '
+			colorRows[h-1][i] = 0
+		}
+		for i, c := range hint {
+			if i >= w {
+				break
+			}
+			r[i] = c
+		}
+	}
+}
+
 func sanitizeArtPath(path string) (string, error) {
 	home := os.Getenv("HOME")
 	if home == "" {

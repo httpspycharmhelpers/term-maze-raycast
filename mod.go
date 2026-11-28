@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -40,6 +41,16 @@ type ModNPC struct {
 var installedMods []ModInfo
 var activeNPCs []ModNPC
 var wasmNPCs []ModNPC
+
+type modCommandSpec struct {
+	ID       string
+	Name     string
+	Path     string
+	Terminal bool
+	Args     []string
+}
+
+var interactiveCommandRunner func(path string, args []string) error
 
 func allNPCs() []ModNPC {
 	out := make([]ModNPC, 0, len(activeNPCs)+len(wasmNPCs))
@@ -426,6 +437,21 @@ func cmdMod(args []string) (string, int) {
 		}
 		saveEnabledMods()
 		applyMods()
+		if args[0] == "enable" {
+			m, err := loadModInfo(id)
+			if err == nil {
+				autoBuild := strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "1") ||
+					strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "true") ||
+					strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "yes")
+				if autoBuild {
+					out, err := runModBuild(m)
+					if err != nil {
+						return "Enabled " + id + " but auto build failed: " + err.Error() + "\n" + out, 0
+					}
+					return "Enabled " + id + "\nAuto build complete\n" + out, 0
+				}
+			}
+		}
 		return args[0] + " " + id, 0
 	case "remove":
 		if len(args) < 2 {
@@ -460,8 +486,7 @@ func cmdMod(args []string) (string, int) {
 		if err != nil {
 			return err.Error(), 1
 		}
-		cmd, ok := m.Init["build"]
-		if !ok || cmd == "" {
+		if firstNonEmpty(m.Init["build"], m.Manifest["build"]) == "" {
 			return "Mod has no init.r build= command", 1
 		}
 		warn := modWarn(m)
@@ -474,14 +499,11 @@ func cmdMod(args []string) (string, int) {
 		if !confirmed {
 			return warn + "\nTo run: mod build " + m.ID + " --yes", 1
 		}
-		dir, _ := modDir(m.ID)
-		c := exec.Command("sh", "-c", cmd)
-		c.Dir = dir
-		out, err := c.CombinedOutput()
+		out, err := runModBuild(m)
 		if err != nil {
-			return "Build failed: " + err.Error() + "\n" + string(out), 1
+			return "Build failed: " + err.Error() + "\n" + out, 1
 		}
-		return "Build complete\n" + string(out), 0
+		return "Build complete\n" + out, 0
 	}
 	return "Unknown mod subcommand", 1
 }
@@ -518,14 +540,21 @@ func modCheck(m ModInfo) (string, int) {
 			problems = append(problems, "map mod world save is missing")
 		}
 	}
+	if len(modCommandNames(m)) > 0 && modExecutablePath(m) == "" {
+		problems = append(problems, "mod declares command but exec path is missing")
+	}
 	if len(problems) > 0 {
 		return "Mod check failed:\n- " + strings.Join(problems, "\n- "), 1
 	}
-	build := m.Init["build"]
+	build := firstNonEmpty(m.Init["build"], m.Manifest["build"])
 	if build == "" {
 		build = "-"
 	}
-	return fmt.Sprintf("Mod %s compatible: type=%s game=%s api=%s build=%s", m.ID, m.Type, m.Game, m.API, build), 0
+	commands := strings.Join(modCommandNames(m), ",")
+	if commands == "" {
+		commands = "-"
+	}
+	return fmt.Sprintf("Mod %s compatible: type=%s game=%s api=%s build=%s commands=%s", m.ID, m.Type, m.Game, m.API, build, commands), 0
 }
 
 func cmdMode(args []string) (string, int) {
@@ -537,6 +566,108 @@ func blankDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+func modCommandNames(m ModInfo) []string {
+	raw := firstNonEmpty(m.Init["command"], m.Init["commands"], m.Manifest["command"], m.Manifest["commands"])
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	var out []string
+	seen := map[string]bool{}
+	for _, name := range fields {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+func modExecutablePath(m ModInfo) string {
+	rel := firstNonEmpty(m.Init["exec"], m.Init["binary"], m.Manifest["exec"])
+	if rel == "" {
+		return ""
+	}
+	if p := modRootAssetPath(m, rel); p != "" {
+		return p
+	}
+	if p := modResourcePath(m, rel); p != "" {
+		return p
+	}
+	return ""
+}
+
+func enabledModCommands() map[string]modCommandSpec {
+	out := map[string]modCommandSpec{}
+	for _, m := range installedMods {
+		if !m.Enabled {
+			continue
+		}
+		path := modExecutablePath(m)
+		if path == "" {
+			continue
+		}
+		terminal := strings.EqualFold(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]), "1") ||
+			strings.EqualFold(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]), "true") ||
+			strings.EqualFold(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]), "yes")
+		var args []string
+		for _, a := range strings.Fields(firstNonEmpty(m.Init["args"], m.Manifest["args"])) {
+			args = append(args, a)
+		}
+		for _, name := range modCommandNames(m) {
+			out[name] = modCommandSpec{ID: m.ID, Name: name, Path: path, Terminal: terminal, Args: args}
+		}
+	}
+	return out
+}
+
+func findEnabledModCommand(name string) (modCommandSpec, bool) {
+	spec, ok := enabledModCommands()[name]
+	return spec, ok
+}
+
+func runModCommand(spec modCommandSpec, args []string, stdin []byte) cmdResult {
+	if !fileExists(spec.Path) {
+		return cmdResult{text: spec.Name + ": executable missing; run 'mod build " + spec.ID + " --yes'", code: 127}
+	}
+	if spec.Terminal {
+		var err error
+		if interactiveCommandRunner != nil {
+			err = interactiveCommandRunner(spec.Path, append(append([]string{}, spec.Args...), args...))
+		} else {
+			c := exec.Command(spec.Path, append(append([]string{}, spec.Args...), args...)...)
+			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+			err = c.Run()
+		}
+		if err != nil {
+			return cmdResult{text: spec.Name + ": " + err.Error(), code: 1}
+		}
+		return cmdResult{text: "", code: 0}
+	}
+	c := exec.Command(spec.Path, append(append([]string{}, spec.Args...), args...)...)
+	c.Dir = filepath.Dir(spec.Path)
+	c.Stdin = bytes.NewReader(stdin)
+	out, err := c.CombinedOutput()
+	if err != nil {
+		return cmdResult{text: string(out) + "\n" + err.Error(), code: 1}
+	}
+	return cmdResult{text: string(out), code: 0}
+}
+
+func runModBuild(m ModInfo) (string, error) {
+	cmd := firstNonEmpty(m.Init["build"], m.Manifest["build"])
+	if cmd == "" {
+		return "", fmt.Errorf("mod has no init.r build= command")
+	}
+	dir, err := modDir(m.ID)
+	if err != nil {
+		return "", err
+	}
+	c := exec.Command("sh", "-c", cmd)
+	c.Dir = dir
+	out, err := c.CombinedOutput()
+	return string(out), err
 }
 
 func modInstall(path string) (string, int) {
@@ -627,7 +758,18 @@ func modInstall(path string) (string, int) {
 		_ = os.RemoveAll(dir)
 		return "Install failed: " + err.Error(), 1
 	}
-	return "Installed " + id + ", manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m), 0
+	autoBuild := strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "1") ||
+		strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "true") ||
+		strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "yes")
+	note := ""
+	if autoBuild {
+		out, err := runModBuild(m)
+		if err != nil {
+			return "Installed " + id + " but auto build failed: " + err.Error() + "\n" + out, 0
+		}
+		note = "Auto build complete\n" + out
+	}
+	return "Installed " + id + ", manifest: " + blankDash(m.Name) + " v" + blankDash(m.Version) + "\n" + modWarn(m) + note, 0
 }
 
 func loadModNPCs(m ModInfo) []ModNPC {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -301,7 +302,7 @@ var builtins = map[string]builtinFunc{
 }
 
 func cmdHelp(_ []string) (string, int) {
-	return `Available commands:
+	help := `Available commands:
    help              Show help      clear Clear history
    where             Position / floor count / facing / shards
    home              Return to spawn   tp x y Teleport
@@ -317,7 +318,8 @@ func cmdHelp(_ []string) (string, int) {
    level [n|new n size|save n name|load name n]  Floors
    stairs [up|down|list|clear]   Place/list/clear stairs
    space / close     200x200 flat mode / return to maze
-   door [x y|open|close [all]|list]  Doors; key 5 toggles door ahead
+    door [x y|open|close [all]|list]  Doors; key 5 interacts with door/egg/media
+
    bookmark [name]   Mark position   goto [name] Teleport to bookmark
    elevator [floor|home|list]  Change floor
    edit              Enter/leave edit mode (Q quits)
@@ -335,9 +337,19 @@ func cmdHelp(_ []string) (string, int) {
     mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
     mode                  Alias of mod (manifest first, then res/init.r)
 
-   E                 Search wall / take core / talk to NPC
-   Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
-}`, 0
+    5                 Search wall / toggle door / fullscreen wall img+video (ESC exits)
+    E                 Take core / talk to NPC / search wall
+    Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
+ }`
+	var names []string
+	for name := range enabledModCommands() {
+		names = append(names, name)
+	}
+	if len(names) > 0 {
+		sort.Strings(names)
+		help += "\n   Mod commands: " + strings.Join(names, " ")
+	}
+	return help, 0
 }
 
 func cmdClear(_ []string) (string, int) {

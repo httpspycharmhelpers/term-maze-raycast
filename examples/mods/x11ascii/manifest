@@ -1,0 +1,7 @@
+type: asset
+name: Official x11ascii Mod
+version: 1.0
+author: httpspycharmhelpers
+depends: X11 client libraries for x11 sources
+game: term-maze-raycast
+api: 1

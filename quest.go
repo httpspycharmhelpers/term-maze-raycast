@@ -32,29 +32,29 @@ func nextShardIndex() int {
 	return -1
 }
 
-func interactEggWall() {
+func interactEggWall() bool {
 	if interactNPC() || interactCore() {
-		return
+		return true
 	}
 	tx := int(player.x + math.Sin(player.angle))
 	ty := int(player.y + math.Cos(player.angle))
 	if !gameMap.InBounds(tx, ty) || gameMap.EggAt(tx, ty) == 0 {
 		setStatus("No egg wall ahead")
-		return
+		return false
 	}
 	if gameMap.ClaimedAt(tx, ty) != 0 {
 		setStatus("This wall was already searched")
-		return
+		return true
 	}
 	gameMap.SetClaimed(tx, ty, 1)
 	if rand.Float64() >= 0.03 {
 		setStatus(fmt.Sprintf("Nothing in this wall... (%d/%d shards)", shardProgress(), shardCount))
-		return
+		return true
 	}
 	idx := nextShardIndex()
 	if idx < 0 {
 		setStatus("All relic shards found; take the world core")
-		return
+		return true
 	}
 	shards[idx] = true
 	msg := fmt.Sprintf("Shard %d/%d found!", shardProgress(), shardCount)
@@ -62,6 +62,7 @@ func interactEggWall() {
 		msg += " ALL SHARDS FOUND - take the world core"
 	}
 	setStatus(msg)
+	return true
 }
 
 func interactNPC() bool {

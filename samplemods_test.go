@@ -24,6 +24,31 @@ func sampleWorldBytes(t *testing.T, home string) []byte {
 	return data
 }
 
+func x11asciiModFiles() map[string]string {
+	files := map[string]string{
+		"manifest":   "type: asset\nname: Official x11ascii Mod\nversion: 1.0\nauthor: httpspycharmhelpers\ndepends: X11 client libraries for x11 sources\ngame: term-maze-raycast\napi: 1\n",
+		"res/init.r": "command=x11\nexec=src/x11ascii\nterminal=1\nbuild=cd src && go build -o x11ascii .\nauto_build=1\n",
+	}
+	entries, err := os.ReadDir(filepath.Join("examples", "mods", "x11ascii", "src"))
+	if err != nil {
+		return files
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if name != "go.mod" && name != "go.sum" && !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join("examples", "mods", "x11ascii", "src", name))
+		if err == nil {
+			files["src/"+name] = string(data)
+		}
+	}
+	return files
+}
+
 func sampleModZipFiles(save []byte, wasm []byte) map[string]map[string]string {
 	return map[string]map[string]string{
 		"texture_pack.zip": {
@@ -50,6 +75,7 @@ func sampleModZipFiles(save []byte, wasm []byte) map[string]map[string]string {
 			"res/init.r":     "wasm=story.wasm\n",
 			"res/story.wasm": string(wasm),
 		},
+		"x11ascii.zip": x11asciiModFiles(),
 	}
 }
 

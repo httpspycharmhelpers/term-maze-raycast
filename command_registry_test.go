@@ -23,7 +23,7 @@ func TestLevelAndStairsCommandsAreReachable(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("help failed with code %d", code)
 	}
-	for _, want := range []string{"level [n|new n size", "stairs [up|down|list|clear]", "key 5 toggles door ahead", "mod list", "mode                  Alias of mod", "music load <file>", "version           Show build marker"} {
+	for _, want := range []string{"level [n|new n size", "stairs [up|down|list|clear]", "key 5 interacts with door/egg/media", "mod list", "mode                  Alias of mod", "music load <file>", "version           Show build marker"} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("help is missing %q:\n%s", want, help)
 		}

@@ -14,7 +14,8 @@ Available commands:
    level [n|new n size|save n name|load name n]  Floors
    stairs [up|down|list|clear]   Place/list/clear stairs
    space / close     200x200 flat mode / return to maze
-   door [x y|open|close [all]|list]  Doors; key 5 toggles door ahead
+    door [x y|open|close [all]|list]  Doors; key 5 interacts with door/egg/media
+
    bookmark [name]   Mark position   goto [name] Teleport to bookmark
    elevator [floor|home|list]  Change floor
    edit              Enter/leave edit mode (Q quits)
@@ -32,6 +33,7 @@ Available commands:
     mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
     mode                  Alias of mod (manifest first, then res/init.r)
 
-   E                 Search wall / take core / talk to NPC
-   Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
-}
+    5                 Search wall / toggle door / fullscreen wall img+video (ESC exits)
+    E                 Take core / talk to NPC / search wall
+    Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
+ }
