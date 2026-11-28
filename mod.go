@@ -39,6 +39,15 @@ type ModNPC struct {
 
 var installedMods []ModInfo
 var activeNPCs []ModNPC
+var wasmNPCs []ModNPC
+
+func allNPCs() []ModNPC {
+	out := make([]ModNPC, 0, len(activeNPCs)+len(wasmNPCs))
+	out = append(out, activeNPCs...)
+	out = append(out, wasmNPCs...)
+	return out
+}
+
 var activeModPack string
 
 var modWallChars []rune
@@ -279,6 +288,7 @@ func modResourcePath(m ModInfo, key string) string {
 func applyMods() {
 	modWallChars, modFloorChars, modCeilingChar = nil, nil, 0
 	modUIStyle = -1
+	wasmNPCs = nil
 	if len(eggPatterns) > 1 {
 		eggPatterns[1] = [8][8]rune{}
 	}
@@ -324,6 +334,11 @@ func applyMods() {
 			if data, err := os.ReadFile(p); err == nil {
 				gameMusic = append([]byte{}, data...)
 				gameMusicName = filepath.Base(p)
+			}
+		}
+		if p := modResourcePath(m, "wasm"); p != "" {
+			if npcs, err := runWasmMod(m.ID, p); err == nil {
+				wasmNPCs = append(wasmNPCs, npcs...)
 			}
 		}
 	}
@@ -492,7 +507,7 @@ func modCheck(m ModInfo) (string, int) {
 	if err := modCompatibilityError(m); err != nil {
 		problems = append(problems, err.Error())
 	}
-	for _, key := range []string{"wall", "floor", "ceiling", "egg", "music", "npcs"} {
+	for _, key := range []string{"wall", "floor", "ceiling", "egg", "music", "npcs", "wasm"} {
 		if strings.TrimSpace(m.Init[key]) != "" && modResourcePath(m, key) == "" {
 			problems = append(problems, "resource missing: res/"+m.Init[key])
 		}

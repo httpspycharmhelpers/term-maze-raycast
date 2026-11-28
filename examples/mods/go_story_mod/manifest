@@ -1,0 +1,7 @@
+type: asset
+name: Sample Go WASM Mod
+version: 1.0
+author: opencode
+depends: none
+game: term-maze-raycast
+api: 1

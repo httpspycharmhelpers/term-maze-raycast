@@ -1,0 +1,1 @@
+wasm=story.wasm

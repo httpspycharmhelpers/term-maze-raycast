@@ -517,7 +517,7 @@ func drawMinimap(w, h int) {
 				continue
 			}
 			npcHere := false
-			for _, npc := range activeNPCs {
+			for _, npc := range allNPCs() {
 				if npc.X == mapx && npc.Y == mapy {
 					npcHere = true
 					break

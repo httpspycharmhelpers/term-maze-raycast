@@ -65,7 +65,7 @@ func interactEggWall() {
 }
 
 func interactNPC() bool {
-	for _, npc := range activeNPCs {
+	for _, npc := range allNPCs() {
 		dx := player.x - float64(npc.X)
 		dy := player.y - float64(npc.Y)
 		if dx*dx+dy*dy > 4 {

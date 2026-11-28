@@ -24,7 +24,7 @@ func sampleWorldBytes(t *testing.T, home string) []byte {
 	return data
 }
 
-func sampleModZipFiles(save []byte) map[string]map[string]string {
+func sampleModZipFiles(save []byte, wasm []byte) map[string]map[string]string {
 	return map[string]map[string]string{
 		"texture_pack.zip": {
 			"manifest":        "type: texture\nname: Sample Texture Pack\nversion: 1.0\nauthor: opencode\ndepends: none\ngame: term-maze-raycast\napi: 1\n",
@@ -45,6 +45,11 @@ func sampleModZipFiles(save []byte) map[string]map[string]string {
 			"res/npcs.txt": "Guide|3|3|Welcome to the sample map modpack\n",
 			"world.rmap":   string(save),
 		},
+		"go_story_mod.zip": {
+			"manifest":       "type: asset\nname: Sample Go WASM Mod\nversion: 1.0\nauthor: opencode\ndepends: none\ngame: term-maze-raycast\napi: 1\n",
+			"res/init.r":     "wasm=story.wasm\n",
+			"res/story.wasm": string(wasm),
+		},
 	}
 }
 
@@ -53,12 +58,18 @@ func TestSampleModZipsManualAndCommandInstall(t *testing.T) {
 	t.Setenv("HOME", home)
 	snap := snapshotWorldTest()
 	oldMods, oldNPCs, oldPack, oldSaved := installedMods, activeNPCs, activeModPack, savedGameState
+	oldWasmNPCs := wasmNPCs
 	defer func() {
 		restoreWorldTest(snap)
 		installedMods, activeNPCs, activeModPack, savedGameState = oldMods, oldNPCs, oldPack, oldSaved
+		wasmNPCs = oldWasmNPCs
 	}()
 
-	files := sampleModZipFiles(sampleWorldBytes(t, home))
+	wasm, err := os.ReadFile(filepath.Join("examples", "mods", "go_story_mod", "res", "story.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := sampleModZipFiles(sampleWorldBytes(t, home), wasm)
 	zipDir := filepath.Join(home, "zip")
 	if err := os.MkdirAll(zipDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -99,7 +110,7 @@ func TestSampleModZipsManualAndCommandInstall(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"texture_pack", "asset_ui_pack", "map_modpack"} {
+	for _, id := range []string{"texture_pack", "asset_ui_pack", "map_modpack", "go_story_mod"} {
 		_ = os.Remove(filepath.Join(root, id+".zip"))
 	}
 	scanMods()
@@ -119,7 +130,7 @@ func TestSampleModZipsManualAndCommandInstall(t *testing.T) {
 		}
 	}
 	installedMods = nil
-	for _, name := range []string{"texture_pack.zip", "asset_ui_pack.zip", "map_modpack.zip"} {
+	for _, name := range []string{"texture_pack.zip", "asset_ui_pack.zip", "map_modpack.zip", "go_story_mod.zip"} {
 		if out, code := cmdMod([]string{"install", zipPaths[name]}); code != 0 {
 			t.Fatalf("cmdMod install %s failed: %s", name, out)
 		}
@@ -138,6 +149,9 @@ func TestSampleModZipsManualAndCommandInstall(t *testing.T) {
 	}
 	if len(activeNPCs) != 1 {
 		t.Fatalf("map NPC missing: %+v", activeNPCs)
+	}
+	if len(wasmNPCs) != 1 || wasmNPCs[0].Name != "Wasm Guide" {
+		t.Fatalf("Go WASM NPC missing: %+v", wasmNPCs)
 	}
 	if out, code := cmdMod([]string{"exit"}); code != 0 {
 		t.Fatalf("map mod exit failed: %s", out)
