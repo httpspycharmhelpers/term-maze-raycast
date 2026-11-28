@@ -179,6 +179,13 @@ func (player *Player) move() {
 			continue
 		}
 
+		if fullscreenMediaOn && char != '\x1b' {
+			if p := projectionAt(fullscreenMediaX, fullscreenMediaY); p != nil && p.input != nil {
+				sendProjectionKey(p, projectionKeyBytes(char, keyCode))
+				continue
+			}
+		}
+
 		switch char {
 		case 'q':
 			openMenu(menuConfirm)
@@ -257,4 +264,31 @@ func interactKey5() {
 		return
 	}
 	player.camHeight = clampF(player.camHeight+heightStep, -2.0, 2.0)
+}
+
+func projectionKeyBytes(char rune, key keyboard.Key) []byte {
+	switch key {
+	case keyboard.KeyArrowUp:
+		return []byte("\x1b[A")
+	case keyboard.KeyArrowDown:
+		return []byte("\x1b[B")
+	case keyboard.KeyArrowRight:
+		return []byte("\x1b[C")
+	case keyboard.KeyArrowLeft:
+		return []byte("\x1b[D")
+	case keyboard.KeyEnter:
+		return []byte("\r")
+	case keyboard.KeyTab:
+		return []byte("\t")
+	case keyboard.KeyBackspace, keyboard.KeyBackspace2:
+		return []byte("\x7f")
+	case keyboard.KeyPgup:
+		return []byte("\x1b[5~")
+	case keyboard.KeyPgdn:
+		return []byte("\x1b[6~")
+	}
+	if char == 0 {
+		return nil
+	}
+	return []byte(string(char))
 }

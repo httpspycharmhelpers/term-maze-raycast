@@ -29,8 +29,11 @@ Available commands:
    img load <file> [x y]  Color ASCII from png/jpg/gif or text art
    img list | remove <id|all>  List / remove wall images
    video play <file> [x y]  mp4/gif/image/text frames on a wall
-   video stop [id] | list | remove <id|all>  Control videos
-    mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
+    video stop [id] | list | remove <id|all>  Control videos
+     x11 play <file> [x y]  Live X11 wall projection (enabled x11ascii mod only)
+     x11 list | stop [id] | remove <id|all>  Control X11 projections
+     mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
+
     mode                  Alias of mod (manifest first, then res/init.r)
 
     5                 Search wall / toggle door / fullscreen img+video+mod projection (ESC exits)

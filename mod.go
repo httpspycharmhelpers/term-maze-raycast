@@ -43,11 +43,17 @@ var activeNPCs []ModNPC
 var wasmNPCs []ModNPC
 
 type modCommandSpec struct {
-	ID       string
-	Name     string
-	Path     string
-	Terminal bool
-	Args     []string
+	ID          string
+	Name        string
+	Path        string
+	Terminal    bool
+	Projection  bool
+	X           int
+	Y           int
+	Cols        int
+	Rows        int
+	Interactive bool
+	Args        []string
 }
 
 var interactiveCommandRunner func(path string, args []string) error
@@ -603,6 +609,10 @@ func modExecutablePath(m ModInfo) string {
 
 func enabledModCommands() map[string]modCommandSpec {
 	out := map[string]modCommandSpec{}
+	projByID := map[string]projectionWanted{}
+	for _, w := range wantedProjections() {
+		projByID[w.id] = w
+	}
 	for _, m := range installedMods {
 		if !m.Enabled {
 			continue
@@ -611,15 +621,19 @@ func enabledModCommands() map[string]modCommandSpec {
 		if path == "" {
 			continue
 		}
-		terminal := strings.EqualFold(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]), "1") ||
-			strings.EqualFold(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]), "true") ||
-			strings.EqualFold(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]), "yes")
+		terminal := isModFlag(firstNonEmpty(m.Init["terminal"], m.Manifest["terminal"]))
 		var args []string
 		for _, a := range strings.Fields(firstNonEmpty(m.Init["args"], m.Manifest["args"])) {
 			args = append(args, a)
 		}
+		spec := modCommandSpec{ID: m.ID, Path: path, Terminal: terminal, Args: args}
+		if w, ok := projByID[m.ID]; ok {
+			spec.Projection, spec.X, spec.Y = true, w.x, w.y
+			spec.Cols, spec.Rows, spec.Interactive = w.cols, w.rows, w.interactive
+		}
 		for _, name := range modCommandNames(m) {
-			out[name] = modCommandSpec{ID: m.ID, Name: name, Path: path, Terminal: terminal, Args: args}
+			spec.Name = name
+			out[name] = spec
 		}
 	}
 	return out
@@ -633,6 +647,9 @@ func findEnabledModCommand(name string) (modCommandSpec, bool) {
 func runModCommand(spec modCommandSpec, args []string, stdin []byte) cmdResult {
 	if !fileExists(spec.Path) {
 		return cmdResult{text: spec.Name + ": executable missing; run 'mod build " + spec.ID + " --yes'", code: 127}
+	}
+	if spec.Projection {
+		return runProjectionModCommand(spec, args)
 	}
 	if spec.Terminal {
 		var err error

@@ -276,6 +276,7 @@ func run() int {
 	fps := flag.Int("fps", 30, "目标帧率")
 	frames := flag.Int("frames", 0, "渲染多少帧后退出（0=不限）")
 	once := flag.Bool("once", false, "只渲染一帧后退出")
+	forceInput := flag.Bool("forceinput", false, "treat piped stdin as a terminal so injected input is accepted")
 	use256 := flag.Bool("256", false, "用 ANSI-256 调色板量化颜色（省带宽、兼容老终端）")
 	renderOn := flag.Bool("render", false, "用 XRender 在服务端缩放整屏。实测 Termux:X11 上更慢（5fps vs 9fps，软件缩放抢 CPU），默认关；-render 打开")
 	idleFPS := flag.Int("idle-fps", 5, "画面无变化时降到的帧率（0=不降帧）")
@@ -394,7 +395,7 @@ func run() int {
 		rows = 24
 	}
 
-	interactive := tty && !*once
+	interactive := (*forceInput || tty) && !*once
 	realCols, realRows := -1, -1 // 终端真实尺寸，用来发现旋转/软键盘引起的外部变化
 	reqCols, reqRows := 0, 0     // 我们自己请求过的终端尺寸（用来区分外部变化）
 	// canvas 是 convert 的输出，placed 是居中摆放的输出。必须分开：
@@ -499,11 +500,13 @@ func run() int {
 	var rs *rawState
 	if interactive {
 		rs, err = makeRaw(stdin)
-		if err != nil {
+		if err != nil && !*forceInput {
 			fmt.Fprintln(os.Stderr, "无法进入原始模式:", err)
 			return 1
 		}
-		defer rs.restore()
+		if err == nil {
+			defer rs.restore()
+		}
 		os.Stdout.WriteString("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H")
 		defer os.Stdout.WriteString("\x1b[?25h\x1b[?1049l")
 	}
