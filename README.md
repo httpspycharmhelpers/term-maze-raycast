@@ -108,6 +108,12 @@ Edit mode keys: `2/8/4/6` or arrows move the cursor, `0` empty, `1` wall, `Space
 
 The Saves menu lists `~/ *.rmap` files and supports copy to `.bak`, rename and delete. Infinite worlds cannot be saved as RAMAP yet; switch to a finite world first.
 
+## Floor management
+
+- Startup: `$BIN <size> [floors]`, `$BIN -f <floors>` / `$BIN --floors=<floors>`, or `$BIN <size> --floors=<floors>`. Even sizes are normalized to the next odd size.
+- In game: `/new <size|infinite> [floors]` regenerates the whole world; `/level` lists floors; `/level <n>` travels; `/level new <floor> <size>` adds or replaces a floor with its own dimensions; `/level save <floor> [name]` writes a single-floor RAMAP v0x04 file; `/level load <name> [floor]` reads one back while keeping player state.
+- `/stairs list` proves which stairs exist; `/stairs up`, `/stairs down` and `/stairs clear` are also available. Generated stairs use `S`/`s` cells, appear as `>`/`<` on the minimap, and stepping on one switches floors.
+
 ## Mods
 
 Mods are `.zip` archives installed with `mod install <file.zip>` and extracted under `~/mods/<id>/`. A valid mod must contain both `manifest` and `res/init.r`; missing either is rejected before extraction. `mode` is an alias of `mod`. A `manifest` declares `type=texture|asset|map` (default `texture`) plus `name` / `version` / `author` / `depends`; missing fields show as `-`.
@@ -116,7 +122,7 @@ Mods are `.zip` archives installed with `mod install <file.zip>` and extracted u
 - **Asset / UI patch set** (`type=asset`): `style=classic|bracket|hash` selects a built-in UI/game style from Settings. More assets can be layered through the same resource keys.
 - **Map / modpack** (`type=map`): `world=world.rmap` (or `save=...`) is a RAMAP save loaded by `mod use <id>`. `res/npcs.txt` lines `Name|X|Y|Dialogue` define NPCs shown on the minimap as `N` and activated with `E`. `mod exit` restores the original world exactly; disabling or exiting a pack never modifies the base game.
 
-`build=<shell command>` is a warning-gated build command. Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details. Ready-to-test sample zips are in `examples/mods/`: `texture_pack.zip`, `asset_ui_pack.zip` and `map_modpack.zip`; `examples/command_help.txt` is a dump of the in-game `help` output (`WRITE_HELP=1 go test ./...` regenerates it); `WRITE_SAMPLE_MODS=1 go test ./...` regenerates the zips (and `WRITE_DEMO=1 go test ./...` writes `examples/demo_door.txt`), and `TestSampleModZipsManualAndCommandInstall` verifies both manual `~/mods/<id>/` installation and player-side `mod install <zip>` plus `mod list` detection.
+`build=<shell command>` is a warning-gated build command. Paths are relative to `res/` and validated against traversal outside the mod directory. Resources are applied after the manifest; `build` is never executed on install. `mod build <id> --yes` is required to run it. The Mods menu toggles enabled mods and shows their manifest details. Ready-to-test sample zips are in `examples/mods/`: `texture_pack.zip`, `asset_ui_pack.zip` and `map_modpack.zip`. `examples/command_help.txt` shows the in-game `help` output, and `examples/demo_door.txt` shows the door texture.
 
 ## Build and run
 
