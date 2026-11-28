@@ -19,6 +19,22 @@ func TestANSICanvasFrame(t *testing.T) {
 	}
 }
 
+func TestModArgTranslation(t *testing.T) {
+	spec := modCommandSpec{
+		ArgC: "-display", ArgCPrefix: ":", ArgW: "-window", ArgS: "-region",
+		ArgSDivX: 8, ArgSDivY: 16, ArgCols: "-w", ArgRows: "-h",
+	}
+	got := strings.Join(translateProjectionArgs(spec, []string{
+		"-c", "0", "-w", "name:Firefox", "-s", "1280x720",
+		"-fps", "20", "-cols", "80", "-rows", "24",
+	}), " ")
+	for _, want := range []string{"-display :0", "-window name:Firefox", "-region 1280x720", "-w 160", "-h 45", "-fps 20", "-w 80", "-h 24"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("translated args %q missing %q", got, want)
+		}
+	}
+}
+
 func TestProjectionAppearsAndDisappearsWithMod(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

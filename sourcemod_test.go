@@ -21,6 +21,9 @@ func TestOfficialX11asciiModContract(t *testing.T) {
 	if isModFlag(init["terminal"]) {
 		t.Fatalf("x11 command must project to a wall instead of taking over the terminal: %v", init)
 	}
+	if init["usage"] == "" || init["arg_c"] == "" || init["arg_w"] == "" || init["arg_s"] == "" {
+		t.Fatalf("bad mod command contract: %v", init)
+	}
 	if init["auto_build"] != "1" || !strings.Contains(init["build"], "go build -o x11ascii") {
 		t.Fatalf("bad build contract: %v", init)
 	}
@@ -56,7 +59,7 @@ func TestOfficialX11CommandControlsWallProjection(t *testing.T) {
 		t.Fatalf("x11ascii install failed: %q code=%d", out, code)
 	}
 
-	res := runCmd([]string{"x11", "play", "-source test -w 8 -h 4 -keybar=0 -mouse=false -v=false", "11", "12"}, nil)
+	res := runCmd([]string{"x11", "-source", "test", "-cols", "8", "-rows", "4", "-keybar=0", "-mouse=false", "-v=false", "11", "12"}, nil)
 	if res.code != 0 || !strings.Contains(res.text, "x11 #1 playing on wall (11,12)") {
 		t.Fatalf("x11 play failed: %q code=%d", res.text, res.code)
 	}

@@ -334,8 +334,6 @@ func cmdHelp(_ []string) (string, int) {
    img list | remove <id|all>  List / remove wall images
    video play <file> [x y]  mp4/gif/image/text frames on a wall
     video stop [id] | list | remove <id|all>  Control videos
-     x11 play <file> [x y]  Live X11 wall projection (enabled x11ascii mod only)
-     x11 list | stop [id] | remove <id|all>  Control X11 projections
      mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
 
     mode                  Alias of mod (manifest first, then res/init.r)
@@ -351,6 +349,11 @@ func cmdHelp(_ []string) (string, int) {
 	if len(names) > 0 {
 		sort.Strings(names)
 		help += "\n   Mod commands: " + strings.Join(names, " ")
+		for _, name := range names {
+			if spec, ok := findEnabledModCommand(name); ok && spec.Usage != "" {
+				help += "\n   " + name + " " + spec.Usage
+			}
+		}
 	}
 	return help, 0
 }

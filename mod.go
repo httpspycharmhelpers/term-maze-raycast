@@ -46,6 +46,7 @@ type modCommandSpec struct {
 	ID          string
 	Name        string
 	Path        string
+	Usage       string
 	Terminal    bool
 	Projection  bool
 	X           int
@@ -54,6 +55,14 @@ type modCommandSpec struct {
 	Rows        int
 	Interactive bool
 	Args        []string
+	ArgC        string
+	ArgCPrefix  string
+	ArgW        string
+	ArgS        string
+	ArgSDivX    int
+	ArgSDivY    int
+	ArgCols     string
+	ArgRows     string
 }
 
 var interactiveCommandRunner func(path string, args []string) error
@@ -570,6 +579,19 @@ func cmdMode(args []string) (string, int) {
 	return cmdMod(args)
 }
 
+func parseDivisors(v string) (int, int) {
+	parts := strings.Split(strings.TrimSpace(v), "x")
+	if len(parts) != 2 {
+		return 0, 0
+	}
+	a, err1 := strconv.Atoi(parts[0])
+	b, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil || a <= 0 || b <= 0 {
+		return 0, 0
+	}
+	return a, b
+}
+
 func blankDash(s string) string {
 	if s == "" {
 		return "-"
@@ -626,7 +648,19 @@ func enabledModCommands() map[string]modCommandSpec {
 		for _, a := range strings.Fields(firstNonEmpty(m.Init["args"], m.Manifest["args"])) {
 			args = append(args, a)
 		}
-		spec := modCommandSpec{ID: m.ID, Path: path, Terminal: terminal, Args: args}
+		spec := modCommandSpec{
+			ID: m.ID, Path: path, Terminal: terminal, Args: args,
+			Usage:      firstNonEmpty(m.Init["usage"], m.Manifest["usage"]),
+			ArgC:       firstNonEmpty(m.Init["arg_c"], m.Manifest["arg_c"]),
+			ArgCPrefix: firstNonEmpty(m.Init["arg_c_prefix"], m.Manifest["arg_c_prefix"]),
+			ArgW:       firstNonEmpty(m.Init["arg_w"], m.Manifest["arg_w"]),
+			ArgS:       firstNonEmpty(m.Init["arg_s"], m.Manifest["arg_s"]),
+			ArgCols:    firstNonEmpty(m.Init["arg_cols"], m.Manifest["arg_cols"]),
+			ArgRows:    firstNonEmpty(m.Init["arg_rows"], m.Manifest["arg_rows"]),
+		}
+		if div := firstNonEmpty(m.Init["arg_s_div"], m.Manifest["arg_s_div"]); div != "" {
+			spec.ArgSDivX, spec.ArgSDivY = parseDivisors(div)
+		}
 		if w, ok := projByID[m.ID]; ok {
 			spec.Projection, spec.X, spec.Y = true, w.x, w.y
 			spec.Cols, spec.Rows, spec.Interactive = w.cols, w.rows, w.interactive

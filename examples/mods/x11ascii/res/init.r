@@ -1,5 +1,13 @@
 command=x11
 exec=src/x11ascii
+usage=[-c N] [-w window] [-s WxH] [projector flags] [x y]
+arg_c=-display
+arg_c_prefix=:
+arg_w=-window
+arg_s=-region
+arg_s_div=8x16
+arg_cols=-w
+arg_rows=-h
 build=cd src && go build -o x11ascii .
 auto_build=1
 project=wall

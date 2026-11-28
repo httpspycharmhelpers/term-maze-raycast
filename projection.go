@@ -448,30 +448,98 @@ func replaceProjection(w projectionWanted) (*modProjection, error) {
 	return p, err
 }
 
-func projectionArgsForTarget(target string) ([]string, error) {
-	target = strings.TrimSpace(target)
-	if target == "" {
-		return nil, fmt.Errorf("empty source")
+func prefixedArgValue(v, prefix string) string {
+	v = strings.TrimSpace(v)
+	if prefix == "" || v == "" || strings.HasPrefix(v, prefix) || strings.Contains(v, ":") || strings.Contains(v, "/") {
+		return v
 	}
-	if path, err := sanitizeArtPath(target); err == nil && fileExists(path) {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		fields := strings.Fields(strings.ReplaceAll(string(data), "\n", " "))
-		if len(fields) == 0 {
-			return nil, fmt.Errorf("empty source file")
-		}
-		return fields, nil
+	return prefix + v
+}
+
+func parseSourceSize(v string) (int, int, bool) {
+	wh := strings.Split(v, "+")[0]
+	parts := strings.Split(wh, "x")
+	if len(parts) != 2 {
+		return 0, 0, false
 	}
-	if strings.ContainsAny(target, " \t") || strings.HasPrefix(target, "-") {
-		fields := strings.Fields(target)
-		if len(fields) == 0 {
-			return nil, fmt.Errorf("empty source")
+	w, err1 := strconv.Atoi(parts[0])
+	h, err2 := strconv.Atoi(parts[1])
+	return w, h, err1 == nil && err2 == nil && w > 0 && h > 0
+}
+
+func trailingProjectionPos(args []string) (x, y int, rest []string, ok bool) {
+	if len(args) >= 2 {
+		ix, err1 := strconv.Atoi(args[len(args)-2])
+		iy, err2 := strconv.Atoi(args[len(args)-1])
+		if err1 == nil && err2 == nil {
+			return ix, iy, append([]string{}, args[:len(args)-2]...), true
 		}
-		return fields, nil
 	}
-	return []string{"-source", target}, nil
+	x, y, ok = parseWallPos(nil)
+	return x, y, append([]string{}, args...), ok
+}
+
+func translateProjectionArgs(spec modCommandSpec, args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "-c":
+			if spec.ArgC != "" && i+1 < len(args) {
+				out = append(out, spec.ArgC, prefixedArgValue(args[i+1], spec.ArgCPrefix))
+				i++
+			} else {
+				out = append(out, a)
+			}
+		case "-w":
+			if spec.ArgW != "" && i+1 < len(args) {
+				out = append(out, spec.ArgW, args[i+1])
+				i++
+			} else {
+				out = append(out, a)
+			}
+		case "-s":
+			if spec.ArgS != "" && i+1 < len(args) {
+				v := args[i+1]
+				out = append(out, spec.ArgS, v)
+				if w, h, ok := parseSourceSize(v); ok && spec.ArgSDivX > 0 && spec.ArgSDivY > 0 && spec.ArgCols != "" && spec.ArgRows != "" {
+					cols := clampInt(w/spec.ArgSDivX, 8, 240)
+					rows := clampInt(h/spec.ArgSDivY, 4, 80)
+					out = append(out, spec.ArgCols, strconv.Itoa(cols), spec.ArgRows, strconv.Itoa(rows))
+				}
+				i++
+			} else {
+				out = append(out, a)
+			}
+		case "-cols":
+			if spec.ArgCols != "" && i+1 < len(args) {
+				out = append(out, spec.ArgCols, args[i+1])
+				i++
+			} else {
+				out = append(out, a)
+			}
+		case "-rows":
+			if spec.ArgRows != "" && i+1 < len(args) {
+				out = append(out, spec.ArgRows, args[i+1])
+				i++
+			} else {
+				out = append(out, a)
+			}
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 func projectionIDs() []string {
@@ -495,79 +563,79 @@ func projectionNumber(id string) int {
 }
 
 func runProjectionModCommand(spec modCommandSpec, args []string) cmdResult {
-	usage := "Usage: " + spec.Name + " play <file> [x y] | list | stop [id] | remove <id|all>"
-	if len(args) < 1 {
+	usageFlags := spec.Usage
+	if usageFlags == "" {
+		usageFlags = "[flags] [x y]"
+	}
+	usage := "Usage: " + spec.Name + " " + usageFlags + " | list | stop [id] | remove <id|all>"
+	if len(args) == 0 {
 		return cmdResult{text: usage, code: 1}
 	}
-	switch args[0] {
-	case "play":
-		if len(args) < 2 {
-			return cmdResult{text: "Usage: " + spec.Name + " play <file> [x y]", code: 1}
-		}
-		extra, err := projectionArgsForTarget(args[1])
-		if err != nil {
-			return cmdResult{text: spec.Name + ": " + err.Error(), code: 1}
-		}
-		x, y, ok := parseWallPos(args[2:])
-		if !ok {
-			return cmdResult{text: "No wall position available", code: 1}
-		}
-		w := projectionWanted{
-			id: spec.ID, name: spec.Name, path: spec.Path,
-			args: append(append([]string{}, spec.Args...), extra...),
-			x:    x, y: y, cols: spec.Cols, rows: spec.Rows,
-			interactive: spec.Interactive,
-		}
-		w.cols, w.rows = parseProjectionSize(w.args, w.cols, w.rows)
-		p, err := replaceProjection(w)
-		if err != nil {
-			return cmdResult{text: spec.Name + ": " + err.Error(), code: 1}
-		}
-		mode := "wall projection"
-		if p.interactive {
-			mode = "interactive wall projection"
-		}
-		return cmdResult{text: fmt.Sprintf("%s #%d playing on wall (%d,%d) (%s, %dx%d; use %s stop)", spec.Name, projectionNumber(spec.ID), x, y, mode, w.cols, w.rows, spec.Name), code: 0}
-	case "list":
-		out := listProjections()
-		if len(out) == 0 {
-			return cmdResult{text: "No projections", code: 0}
-		}
-		return cmdResult{text: strings.Join(out, "\n"), code: 0}
-	case "stop":
-		if len(args) < 2 {
-			n := len(projectionIDs())
-			if n == 0 {
-				return cmdResult{text: "No projections playing", code: 0}
+	if len(args) > 0 {
+		switch args[0] {
+		case "list":
+			out := listProjections()
+			if len(out) == 0 {
+				return cmdResult{text: "No projections", code: 0}
 			}
-			stopNamedProjection("all")
-			return cmdResult{text: fmt.Sprintf("Stopped all %d projections", n), code: 0}
+			return cmdResult{text: strings.Join(out, "\n"), code: 0}
+		case "stop":
+			if len(args) < 2 {
+				n := len(projectionIDs())
+				if n == 0 {
+					return cmdResult{text: "No projections playing", code: 0}
+				}
+				stopNamedProjection("all")
+				return cmdResult{text: fmt.Sprintf("Stopped all %d projections", n), code: 0}
+			}
+			id, err := strconv.Atoi(args[1])
+			ids := projectionIDs()
+			if err != nil || id < 1 || id > len(ids) {
+				return cmdResult{text: fmt.Sprintf("Invalid id (1-%d)", len(ids)), code: 1}
+			}
+			stopNamedProjection(ids[id-1])
+			return cmdResult{text: fmt.Sprintf("Stopped projection #%d", id), code: 0}
+		case "remove":
+			if len(args) < 2 {
+				return cmdResult{text: "Usage: " + spec.Name + " remove <id|all>", code: 1}
+			}
+			if args[1] == "all" {
+				n := len(projectionIDs())
+				stopNamedProjection("all")
+				return cmdResult{text: fmt.Sprintf("Removed all %d projections", n), code: 0}
+			}
+			id, err := strconv.Atoi(args[1])
+			ids := projectionIDs()
+			if err != nil || id < 1 || id > len(ids) {
+				return cmdResult{text: fmt.Sprintf("Invalid id (1-%d)", len(ids)), code: 1}
+			}
+			stopNamedProjection(ids[id-1])
+			return cmdResult{text: fmt.Sprintf("Removed projection #%d", id), code: 0}
+		case "play":
+			args = args[1:]
 		}
-		id, err := strconv.Atoi(args[1])
-		ids := projectionIDs()
-		if err != nil || id < 1 || id > len(ids) {
-			return cmdResult{text: fmt.Sprintf("Invalid id (1-%d)", len(ids)), code: 1}
-		}
-		stopNamedProjection(ids[id-1])
-		return cmdResult{text: fmt.Sprintf("Stopped projection #%d", id), code: 0}
-	case "remove":
-		if len(args) < 2 {
-			return cmdResult{text: "Usage: " + spec.Name + " remove <id|all>", code: 1}
-		}
-		if args[1] == "all" {
-			n := len(projectionIDs())
-			stopNamedProjection("all")
-			return cmdResult{text: fmt.Sprintf("Removed all %d projections", n), code: 0}
-		}
-		id, err := strconv.Atoi(args[1])
-		ids := projectionIDs()
-		if err != nil || id < 1 || id > len(ids) {
-			return cmdResult{text: fmt.Sprintf("Invalid id (1-%d)", len(ids)), code: 1}
-		}
-		stopNamedProjection(ids[id-1])
-		return cmdResult{text: fmt.Sprintf("Removed projection #%d", id), code: 0}
 	}
-	return cmdResult{text: "Unknown subcommand: " + args[0], code: 1}
+	x, y, flags, ok := trailingProjectionPos(args)
+	if !ok {
+		return cmdResult{text: "No wall position available", code: 1}
+	}
+	extra := translateProjectionArgs(spec, flags)
+	w := projectionWanted{
+		id: spec.ID, name: spec.Name, path: spec.Path,
+		args: append(append([]string{}, spec.Args...), extra...),
+		x:    x, y: y, cols: spec.Cols, rows: spec.Rows,
+		interactive: spec.Interactive,
+	}
+	w.cols, w.rows = parseProjectionSize(w.args, w.cols, w.rows)
+	p, err := replaceProjection(w)
+	if err != nil {
+		return cmdResult{text: spec.Name + ": " + err.Error(), code: 1}
+	}
+	mode := "wall projection"
+	if p.interactive {
+		mode = "interactive wall projection"
+	}
+	return cmdResult{text: fmt.Sprintf("%s #%d playing on wall (%d,%d) (%s, %dx%d; use %s stop)", spec.Name, projectionNumber(spec.ID), x, y, mode, w.cols, w.rows, spec.Name), code: 0}
 }
 
 func listProjections() []string {

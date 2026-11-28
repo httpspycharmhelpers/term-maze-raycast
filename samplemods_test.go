@@ -27,7 +27,7 @@ func sampleWorldBytes(t *testing.T, home string) []byte {
 func x11asciiModFiles() map[string]string {
 	files := map[string]string{
 		"manifest":   "type: asset\nname: Official x11ascii Mod\nversion: 1.0\nauthor: httpspycharmhelpers\ndepends: X11 client libraries for x11 sources\ngame: term-maze-raycast\napi: 1\n",
-		"res/init.r": "command=x11\nexec=src/x11ascii\nbuild=cd src && go build -o x11ascii .\nauto_build=1\nproject=wall\nproject_input=1\nproject_x=5\nproject_y=5\nproject_cols=40\nproject_rows=20\nproject_args=-source x11 -w 40 -h 20 -fps 10 -resize-term=false -keybar=0 -mouse=false -input -forceinput -v=false\n",
+		"res/init.r": "command=x11\nexec=src/x11ascii\nusage=[-c N] [-w window] [-s WxH] [projector flags] [x y]\narg_c=-display\narg_c_prefix=:\narg_w=-window\narg_s=-region\narg_s_div=8x16\narg_cols=-w\narg_rows=-h\nbuild=cd src && go build -o x11ascii .\nauto_build=1\nproject=wall\nproject_input=1\nproject_x=5\nproject_y=5\nproject_cols=40\nproject_rows=20\nproject_args=-source x11 -w 40 -h 20 -fps 10 -resize-term=false -keybar=0 -mouse=false -input -forceinput -v=false\n",
 	}
 	entries, err := os.ReadDir(filepath.Join("examples", "mods", "x11ascii", "src"))
 	if err != nil {
