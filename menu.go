@@ -415,6 +415,7 @@ func menuHelpLines() []string {
 		"/       command panel",
 		"E       search wall / take world core / talk",
 		"level   list floors, new/save/load a floor",
+		"stairs  place up/down stairs ahead",
 		"/ mod   install/list/enable mods",
 		"Esc     pause menu",
 		"q       quit",
