@@ -7,15 +7,33 @@ import (
 	"testing"
 )
 
+func TestMultipleModUIStylesAreSelectable(t *testing.T) {
+	oldStyles, oldUIStyle := append([]int{}, modUIStyles...), uiStyle
+	defer func() { modUIStyles, uiStyle = oldStyles, oldUIStyle }()
+	modUIStyles = []int{2, 1}
+	uiStyle = 0
+	if got := activeUIStyle(); got != 2 {
+		t.Fatalf("first mod UI style=%d want 2", got)
+	}
+	cycleUIStyle(1)
+	if got := activeUIStyle(); got != 1 {
+		t.Fatalf("second mod UI style=%d want 1", got)
+	}
+	cycleUIStyle(1)
+	if got := activeUIStyle(); got != 2 {
+		t.Fatalf("wrapped mod UI style=%d want 2", got)
+	}
+}
+
 func TestAssetAndMapModTypes(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	worldSnap := snapshotWorldTest()
-	oldMods, oldActive, oldPack, oldModStyle := installedMods, activeNPCs, activeModPack, modUIStyle
+	oldMods, oldActive, oldPack, oldModStyle, oldModStyles := installedMods, activeNPCs, activeModPack, modUIStyle, append([]int{}, modUIStyles...)
 	oldSaved := savedGameState
 	defer func() {
 		restoreWorldTest(worldSnap)
-		installedMods, activeNPCs, activeModPack, modUIStyle = oldMods, oldActive, oldPack, oldModStyle
+		installedMods, activeNPCs, activeModPack, modUIStyle, modUIStyles = oldMods, oldActive, oldPack, oldModStyle, oldModStyles
 		savedGameState = oldSaved
 	}()
 

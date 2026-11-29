@@ -10,15 +10,15 @@ Available commands:
    reset             Reset pitch and height
    spin [on|off]     Auto-rotate   flip Invert pitch
    party             Cycle wall style   floorinfo Floor info
-   new <size|infinite> [floors]  Generate world
+   new <size|infinite> [floors]  Generate world (infinite is single-floor)
    level [n|new n size|save n name|load name n]  Floors
    stairs [up|down|list|clear]   Place/list/clear stairs
-   space / close     200x200 flat mode / return to maze
+   space [close]     200x200 flat mode / return to maze
     door [x y|open|close [all]|list]  Doors; key 5 interacts with door/egg/media
 
    bookmark [name]   Mark position   goto [name] Teleport to bookmark
-   elevator [floor|home|list]  Change floor
-   edit              Enter/leave edit mode (Q quits)
+   elevator [floor|home]  Change floor
+   edit [off]        Enter/leave edit mode (Q quits)
    grab [x y]        Grab tile (default: edit cursor)
    place [x y]       Place grabbed tile
    save [name]       Save as ~/name.rmap (RAMAP)
@@ -30,11 +30,11 @@ Available commands:
    img list | remove <id|all>  List / remove wall images
    video play <file> [x y]  mp4/gif/image/text frames on a wall
     video stop [id] | list | remove <id|all>  Control videos
-     mod list | info | check | install | enable | disable | remove | use | exit | build  Mods
+     mod list | info | check | install | enable | disable | remove | use | exit | build [--yes]  Mods
 
-    mode                  Alias of mod (manifest first, then res/init.r)
+    mode                  Alias of mod (init.r overrides manifest)
 
-    5                 Search wall / toggle door / fullscreen img+video+mod projection (ESC exits)
-    E                 Take core / talk to NPC / search wall
+    5                 Fullscreen wall media / toggle door / search egg wall / raise camera (ESC exits)
+    E                 Talk to NPC / take core / search wall
     Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
  }

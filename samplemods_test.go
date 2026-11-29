@@ -85,11 +85,14 @@ func TestSampleModZipsManualAndCommandInstall(t *testing.T) {
 	snap := snapshotWorldTest()
 	oldMods, oldNPCs, oldPack, oldSaved := installedMods, activeNPCs, activeModPack, savedGameState
 	oldWasmNPCs := wasmNPCs
+	oldUIStyle, oldModStyles := uiStyle, append([]int{}, modUIStyles...)
 	defer func() {
 		restoreWorldTest(snap)
 		installedMods, activeNPCs, activeModPack, savedGameState = oldMods, oldNPCs, oldPack, oldSaved
 		wasmNPCs = oldWasmNPCs
+		uiStyle, modUIStyles = oldUIStyle, oldModStyles
 	}()
+	uiStyle = 0
 
 	wasm, err := os.ReadFile(filepath.Join("examples", "mods", "go_story_mod", "res", "story.wasm"))
 	if err != nil {

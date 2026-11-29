@@ -225,27 +225,10 @@ func runCmd(args []string, stdin []byte) cmdResult {
 	if spec, ok := findEnabledModCommand(name); ok {
 		return runModCommand(spec, args[1:], stdin)
 	}
-	if isUnimplemented(name) {
-		return cmdResult{text: fmt.Sprintf("%s: not implemented yet", name), code: 1}
-	}
 	return cmdResult{
 		text: fmt.Sprintf("unknown command %q (use help to list commands)", name),
 		code: 127,
 	}
-}
-
-var unimplemented = map[string]bool{}
-
-func isUnimplemented(name string) bool {
-	if unimplemented[name] {
-		return true
-	}
-	for k := range unimplemented {
-		if strings.HasPrefix(name, k+" ") {
-			return true
-		}
-	}
-	return false
 }
 
 func safeBuiltin(name string, h builtinFunc, args []string) (out string, code int) {

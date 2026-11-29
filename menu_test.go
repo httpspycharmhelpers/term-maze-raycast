@@ -88,6 +88,18 @@ func TestListSaves(t *testing.T) {
 	}
 }
 
+func TestMenuWindowKeepsCursorVisible(t *testing.T) {
+	items := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	shown, offset := menuWindow(items, 7, 4)
+	if offset != 4 || len(shown) != 4 || shown[0] != "e" || shown[3] != "h" {
+		t.Fatalf("window=%v offset=%d", shown, offset)
+	}
+	shown, offset = menuWindow(items, 0, 4)
+	if offset != 0 || shown[0] != "a" {
+		t.Fatalf("window=%v offset=%d", shown, offset)
+	}
+}
+
 func TestStartMenuTitleIsGameNameOnly(t *testing.T) {
 	old := menu.mode
 	defer func() { menu.mode = old }()

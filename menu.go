@@ -107,7 +107,7 @@ func menuItems() []string {
 			fmt.Sprintf("Minimap       : %s", onOff),
 			fmt.Sprintf("Field of view : %.1f", settings.FOV),
 			fmt.Sprintf("Wall style    : #%d", wallStyle),
-			fmt.Sprintf("UI style      : %s", uiStyleNames[activeUIStyle()]),
+			fmt.Sprintf("UI style      : %s", activeUIStyleLabel()),
 			fmt.Sprintf("Frame limit   : %d fps", fps),
 			"Back",
 		}
@@ -440,6 +440,23 @@ func clearFrame(w, h int) {
 	}
 }
 
+func menuWindow(items []string, cursor, maxRows int) ([]string, int) {
+	if maxRows < 1 {
+		maxRows = 1
+	}
+	if len(items) <= maxRows {
+		return items, 0
+	}
+	start := cursor - maxRows/2
+	if start < 0 {
+		start = 0
+	}
+	if start+maxRows > len(items) {
+		start = len(items) - maxRows
+	}
+	return items[start : start+maxRows], start
+}
+
 func drawMenu(w, h int) {
 	if menu.mode == menuOff || w < 20 || h < 10 {
 		return
@@ -454,9 +471,12 @@ func drawMenu(w, h int) {
 	if menu.mode == menuHelp {
 		inner = append(inner, menuHelpLines()...)
 	} else {
-		for i, item := range menuItems() {
+		items := menuItems()
+		maxItems := h - 8
+		shown, offset := menuWindow(items, menu.cursor, maxItems)
+		for i, item := range shown {
 			prefix := "  "
-			if i == menu.cursor {
+			if i+offset == menu.cursor {
 				prefix = "> "
 			}
 			inner = append(inner, prefix+item)
@@ -474,7 +494,7 @@ func drawMenu(w, h int) {
 		footer = footer[:contentW]
 	}
 	inner = append(inner, strings.Repeat("-", contentW), footer)
-	if start && len(inner) > h-2 {
+	if len(inner) > h-2 {
 		inner = inner[:h-2]
 	}
 

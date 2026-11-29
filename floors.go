@@ -21,8 +21,6 @@ var requestedFloors = 0
 var worldMode bool
 var floorProgress func(GenProgress)
 
-func ensureShards(n int) {}
-
 func floorVisited(f int) bool {
 	_, ok := worldFloors[f]
 	return ok
@@ -30,7 +28,7 @@ func floorVisited(f int) bool {
 
 func floorLabel(f int) string {
 	if m, ok := worldFloors[f]; ok {
-		return fmt.Sprintf("floor%d %dx%d%s", f, m.width, m.height, map[bool]string{true: " visited", false: ""}[true])
+		return fmt.Sprintf("floor%d %dx%d visited", f, m.width, m.height)
 	}
 	return fmt.Sprintf("floor%d unvisited", f)
 }
@@ -181,7 +179,6 @@ func switchFloor(f int) bool {
 		gameMap.doors = append([]Door{}, doors...)
 	}
 	currentFloor = f
-	ensureShards(f)
 	if gameMap.width > 0 && isBlocked(int(player.x), int(player.y)) {
 		player.x = float64(gameMap.startX) + 0.5
 		player.y = float64(gameMap.startY) + 0.5

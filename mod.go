@@ -313,7 +313,7 @@ func modResourcePath(m ModInfo, key string) string {
 
 func applyMods() {
 	modWallChars, modFloorChars, modCeilingChar = nil, nil, 0
-	modUIStyle = -1
+	modUIStyle, modUIStyles = -1, nil
 	wasmNPCs = nil
 	if len(eggPatterns) > 1 {
 		eggPatterns[1] = [8][8]rune{}
@@ -328,7 +328,16 @@ func applyMods() {
 		}
 		if styleName != "" {
 			if idx := uiStyleByName(styleName); idx >= 0 {
-				modUIStyle = idx
+				found := false
+				for _, existing := range modUIStyles {
+					if existing == idx {
+						found = true
+						break
+					}
+				}
+				if !found {
+					modUIStyles = append(modUIStyles, idx)
+				}
 			}
 		}
 		if p := modResourcePath(m, "wall"); p != "" {
@@ -367,6 +376,9 @@ func applyMods() {
 				wasmNPCs = append(wasmNPCs, npcs...)
 			}
 		}
+	}
+	if len(modUIStyles) > 0 {
+		modUIStyle = modUIStyles[0]
 	}
 	syncProjections()
 }
@@ -882,6 +894,7 @@ type gameStateBackup struct {
 	eggPattern     [8][8]rune
 	uiStyle        int
 	modUIStyle     int
+	modUIStyles    []int
 }
 
 var savedGameState *gameStateBackup
@@ -895,6 +908,7 @@ func snapshotGameState() *gameStateBackup {
 		wallStyle: wallStyle, wallImages: wallImages, videos: videos,
 		modWallChars: append([]rune{}, modWallChars...), modFloorChars: append([]rune{}, modFloorChars...),
 		modCeilingChar: modCeilingChar, uiStyle: uiStyle, modUIStyle: modUIStyle,
+		modUIStyles: append([]int{}, modUIStyles...),
 	}
 }
 
@@ -909,6 +923,7 @@ func restoreGameState(b *gameStateBackup) {
 		eggPatterns[1] = b.eggPattern
 	}
 	uiStyle, modUIStyle = b.uiStyle, b.modUIStyle
+	modUIStyles = append([]int{}, b.modUIStyles...)
 }
 
 func enterModPack(m ModInfo) (string, int) {

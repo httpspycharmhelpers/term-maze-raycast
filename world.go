@@ -356,15 +356,13 @@ func cmdElevator(args []string) (string, int) {
 	f := currentFloor + 1
 	if len(args) > 0 {
 		switch {
-		case strings.EqualFold(args[0], "list"):
-			return "Floor maze seed is fixed and reproducible", 0
 		case strings.EqualFold(args[0], "home"):
 			f = 1
 		default:
 			if n, err := strconv.Atoi(args[0]); err == nil && n >= 1 {
 				f = n
 			} else {
-				return "Usage: elevator [floor|home|list]", 1
+				return "Usage: elevator [floor|home]", 1
 			}
 		}
 	}
