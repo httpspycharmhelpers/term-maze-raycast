@@ -606,7 +606,7 @@ const (
 	ceilingLightSpacing = 6.0
 	ceilingLightInset   = 2.0
 	ceilingLightSize    = 2.0
-	ceilingLightChar    = '█'
+	ceilingLightChar    = '#'
 )
 
 func rowDistance(p, h int) float64 {
