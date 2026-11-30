@@ -196,7 +196,7 @@ func TestDoors(t *testing.T) {
 	}
 }
 
-func TestBookmarkGotoElevator(t *testing.T) {
+func TestElevatorChangesFloor(t *testing.T) {
 	var m Map
 	m.regen(101)
 	gameMap = m
@@ -204,28 +204,11 @@ func TestBookmarkGotoElevator(t *testing.T) {
 	currentFloor = 3
 	player.x, player.y = 3.5, 5.5
 
-	if exit := executeLine(`bookmark base`); exit != 0 {
-		t.Fatalf("bookmark failed")
-	}
-	player.x, player.y = 40.5, 50.5
-	if exit := executeLine(`goto base`); exit != 0 {
-		t.Fatalf("goto failed: %v", ui.out)
-	}
-	if int(player.x) != 3 || int(player.y) != 5 {
-		t.Errorf("goto should return to the bookmark coordinates, got %.1f,%.1f", player.x, player.y)
-	}
-	// elevator changes floor and generates a new map
-	got := executeLine(`elevator 5`)
-	if got != 0 {
+	if got := executeLine(`elevator 5`); got != 0 {
 		t.Fatalf("elevator failed")
 	}
 	if currentFloor != 5 {
 		t.Errorf("elevator should leave the current floor at 5, got %d", currentFloor)
-	}
-	// goto returns to the bookmark floor
-	executeLine(`goto base`)
-	if currentFloor != 3 {
-		t.Errorf("goto should return to floor 3, got %d", currentFloor)
 	}
 }
 

@@ -61,3 +61,132 @@ func TestRegenConnectivityAndTiming(t *testing.T) {
 		t.Fatalf("sealed-off paths exist: reachable %d / total %d", reachable, floor)
 	}
 }
+
+func TestCeilingLightPatternDeterministicAndSparse(t *testing.T) {
+	seed := int64(1234)
+	on, off := 0, 0
+	for y := -12; y < 12; y++ {
+		for x := -12; x < 12; x++ {
+			if ceilingLightEnabled(seed, x, y) {
+				on++
+			} else {
+				off++
+			}
+		}
+	}
+	if on == 0 || off == 0 {
+		t.Fatalf("ceiling lights should include both generated and missing tiles: on=%d off=%d", on, off)
+	}
+	if ceilingLightHash(seed, 5, 7) != ceilingLightHash(seed, 5, 7) {
+		t.Fatal("ceiling light hash is not deterministic")
+	}
+	if ceilingLightHash(seed, 5, 7) == ceilingLightHash(seed+1, 5, 7) {
+		t.Fatal("ceiling light hash ignores seed")
+	}
+}
+
+func TestCeilingLightPanelShape(t *testing.T) {
+	seed := int64(1234)
+	var tx, ty int
+	found := false
+	for y := 0; y < 20 && !found; y++ {
+		for x := 0; x < 20; x++ {
+			if ceilingLightEnabled(seed, x, y) {
+				tx, ty, found = x, y, true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no ceiling light tiles generated")
+	}
+	centerX := float64(tx)*ceilingLightSpacing + ceilingLightSpacing/2
+	centerY := float64(ty)*ceilingLightSpacing + ceilingLightSpacing/2
+	if c, ok := ceilingLightColorAt(centerX, centerY, seed); !ok || c != ceilingLightCore {
+		t.Fatalf("panel center missing or not bright: ok=%v color=%06x", ok, c)
+	}
+	edgeX := float64(tx)*ceilingLightSpacing + ceilingLightInset + ceilingLightEdgeSize/2
+	if c, ok := ceilingLightColorAt(edgeX, centerY, seed); !ok || c != ceilingLightEdge {
+		t.Fatalf("panel edge missing or not dim: ok=%v color=%06x", ok, c)
+	}
+	gapX := float64(tx)*ceilingLightSpacing + 0.5
+	if _, ok := ceilingLightColorAt(gapX, centerY, seed); ok {
+		t.Fatal("ceiling light generated outside panel")
+	}
+	missing := false
+	for y := 0; y < 20 && !missing; y++ {
+		for x := 0; x < 20; x++ {
+			if !ceilingLightEnabled(seed, x, y) {
+				tx, ty, missing = x, y, true
+				break
+			}
+		}
+	}
+	if !missing {
+		t.Fatal("no ceiling light gaps generated")
+	}
+	if _, ok := ceilingLightColorAt(float64(tx)*ceilingLightSpacing+ceilingLightSpacing/2, float64(ty)*ceilingLightSpacing+ceilingLightSpacing/2, seed); ok {
+		t.Fatal("missing ceiling tile still rendered")
+	}
+}
+
+func TestCeilingLightsRender(t *testing.T) {
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+	oldScreen, oldMenu, oldStatus := screen, menu, statusUntil
+	oldFullscreen, oldCeilingChar, oldUI := fullscreenMediaOn, modCeilingChar, ui
+	defer func() {
+		screen, menu, statusUntil = oldScreen, oldMenu, oldStatus
+		fullscreenMediaOn, modCeilingChar, ui = oldFullscreen, oldCeilingChar, oldUI
+	}()
+
+	seed := int64(1)
+	for ; seed < 1000; seed++ {
+		if ceilingLightEnabled(seed, 3, 4) {
+			break
+		}
+	}
+	const size = 31
+	m := Map{
+		width: size, height: size,
+		grid: make([]byte, size*size), egg: make([]int, size*size),
+		eggClaimed: make([]byte, size*size), explored: make([]byte, size*size),
+		seed: seed, startX: 14, startY: 15,
+	}
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			c := byte(' ')
+			if x == 0 || y == 0 || x == size-1 || y == size-1 {
+				c = '#'
+			}
+			m.grid[y*size+x] = c
+		}
+	}
+	gameMap = m
+	doors = nil
+	gameMap.doors = nil
+	player.init(14.5, 15.5)
+	settings.FOV = 1.0
+	settings.showMinimap = false
+	screen.width, screen.height = 80, 24
+	fullscreenMediaOn = false
+	modCeilingChar = 0
+	menu.mode = menuOff
+	ui.active = false
+	ui.closing = false
+	statusUntil = 0
+	ensureBuffers(screen.width, screen.height)
+	render()
+
+	lit := 0
+	for y := 0; y < screen.height/2; y++ {
+		for x := 0; x < screen.width; x++ {
+			if colorRows[y][x] == ceilingLightCore || colorRows[y][x] == ceilingLightEdge {
+				lit++
+			}
+		}
+	}
+	if lit == 0 {
+		t.Fatal("ceiling lights did not render")
+	}
+}

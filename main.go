@@ -26,6 +26,7 @@ var statusUntil int64
 
 var colStart, colEnd []int
 var colWallX []float64
+var colRayX, colRayY []float64
 var colEgg []int
 var colImg []*WallImage
 var colStair []bool
@@ -113,7 +114,7 @@ func main() {
 		if gameMap.infinite {
 			status = fmt.Sprintf("[%s/%d cores] Infinite chunked world ready in %dms", platformName(), maxWorkers(), time.Since(t0).Milliseconds())
 		} else {
-			status = fmt.Sprintf("[%s/%d cores] %d floors %dx%d generated in %dms", platformName(), maxWorkers(), floorCount, gameMap.width, gameMap.height, time.Since(t0).Milliseconds())
+			status = fmt.Sprintf("[%s/%d cores] %d floors %dx%d %s generated in %dms", platformName(), maxWorkers(), floorCount, gameMap.width, gameMap.height, generatorName(activeGenerator), time.Since(t0).Milliseconds())
 		}
 	}
 
@@ -214,6 +215,8 @@ func ensureBuffers(w, h int) (resized bool) {
 		colStart = make([]int, w)
 		colEnd = make([]int, w)
 		colWallX = make([]float64, w)
+		colRayX = make([]float64, w)
+		colRayY = make([]float64, w)
 		colEgg = make([]int, w)
 		colImg = make([]*WallImage, w)
 		colStair = make([]bool, w)
@@ -252,6 +255,8 @@ func render() {
 		cameraX := (2.0*float64(x)/float64(w) - 1.0) * settings.FOV
 		rayDirX := dirX + planeX*cameraX
 		rayDirY := dirY + planeY*cameraX
+		colRayX[x] = rayDirX
+		colRayY[x] = rayDirY
 
 		mapX, mapY := int(px), int(py)
 
@@ -401,8 +406,13 @@ func render() {
 						}
 					}
 				}
-			} else if y < horizon && modCeilingChar != 0 {
-				ch = modCeilingChar
+			} else if y < horizon {
+				if light, ok := ceilingLightColorAt(px+rowDistance(horizon-y, h)*colRayX[x], py+rowDistance(horizon-y, h)*colRayY[x], gameMap.seed); ok {
+					ch = ' '
+					col = light
+				} else if modCeilingChar != 0 {
+					ch = modCeilingChar
+				}
 			} else if y > horizon {
 				t := float64(y-horizon) / float64(max(1, h-horizon))
 				if len(modFloorChars) > 0 {
@@ -589,6 +599,54 @@ func drawStatus(w, h int) {
 		r[pos] = c
 		pos++
 	}
+}
+
+const (
+	ceilingLightSpacing  = 4.0
+	ceilingLightInset    = 1.1
+	ceilingLightSize     = 1.8
+	ceilingLightEdgeSize = 0.18
+
+	ceilingLightCore uint32 = 0xfff2c0
+	ceilingLightEdge uint32 = 0x9d8a54
+)
+
+func rowDistance(p, h int) float64 {
+	if p <= 0 {
+		return 0
+	}
+	return 0.5 * float64(h) / float64(p)
+}
+
+func ceilingLightHash(seed int64, tx, ty int) uint64 {
+	h := uint64(seed) ^ uint64(tx)*0x9E3779B97F4A7C15 ^ uint64(ty)*0xC2B2AE3D27D4EB4F ^ 0xD6E8FEB86659FD93
+	h ^= h >> 30
+	h *= 0xBF58476D1CE4E5B9
+	h ^= h >> 27
+	h *= 0x94D049BB133111EB
+	h ^= h >> 31
+	return h
+}
+
+func ceilingLightEnabled(seed int64, tx, ty int) bool {
+	return ceilingLightHash(seed, tx, ty)%100 < 62
+}
+
+func ceilingLightColorAt(wx, wy float64, seed int64) (uint32, bool) {
+	tx := int(math.Floor(wx / ceilingLightSpacing))
+	ty := int(math.Floor(wy / ceilingLightSpacing))
+	if !ceilingLightEnabled(seed, tx, ty) {
+		return 0, false
+	}
+	lx := wx - float64(tx)*ceilingLightSpacing
+	ly := wy - float64(ty)*ceilingLightSpacing
+	if lx < ceilingLightInset || lx > ceilingLightInset+ceilingLightSize || ly < ceilingLightInset || ly > ceilingLightInset+ceilingLightSize {
+		return 0, false
+	}
+	if lx < ceilingLightInset+ceilingLightEdgeSize || lx > ceilingLightInset+ceilingLightSize-ceilingLightEdgeSize || ly < ceilingLightInset+ceilingLightEdgeSize || ly > ceilingLightInset+ceilingLightSize-ceilingLightEdgeSize {
+		return ceilingLightEdge, true
+	}
+	return ceilingLightCore, true
 }
 
 func parseArgs(args []string) (size int, saveFile string) {

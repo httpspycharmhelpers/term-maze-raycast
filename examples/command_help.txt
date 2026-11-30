@@ -2,8 +2,9 @@ Available commands:
    help              Show help      clear Clear history
    where             Position / floor count / facing / shards
    home              Return to spawn   tp x y Teleport
-    seed              Show map seed
-    version           Show build marker and active feature set
+     seed              Show map seed
+     gen [level0|maze] Show/switch map generator
+     version           Show build marker
 
    fov [value|wide|normal|+| -]  FOV 0.5~5
    height [value|high|low|ground|+| -]
@@ -13,15 +14,12 @@ Available commands:
    new <size|infinite> [floors]  Generate world (infinite is single-floor)
    level [n|new n size|save n name|load name n]  Floors
    stairs [up|down|list|clear]   Place/list/clear stairs
-   space [close]     200x200 flat mode / return to maze
+    space [close]     200x200 flat mode / return to generated world
     door [x y|open|close [all]|list]  Doors; key 5 interacts with door/egg/media
 
-   bookmark [name]   Mark position   goto [name] Teleport to bookmark
-   elevator [floor|home]  Change floor
-   edit [off]        Enter/leave edit mode (Q quits)
-   grab [x y]        Grab tile (default: edit cursor)
-   place [x y]       Place grabbed tile
-   save [name]       Save as ~/name.rmap (RAMAP)
+    elevator [floor|home]  Change floor
+    edit [off]        Enter/leave edit mode (Q quits; G grab, P place)
+    save [name]       Save as ~/name.rmap (RAMAP)
    load [name]       Load ~/name.rmap
     file <path>       Identify save / ELF / unknown
     music load <file> | info | clear  RAMAP music payload
@@ -36,5 +34,5 @@ Available commands:
 
     5                 Fullscreen wall media / toggle door / search egg wall / raise camera (ESC exits)
     E                 Talk to NPC / take core / search wall
-    Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
+     Operators: && and  || or  ; sequence  quotes and backslash escapes
  }

@@ -272,6 +272,7 @@ var builtins = map[string]builtinFunc{
 	"home":      cmdHome,
 	"tp":        cmdTP,
 	"seed":      cmdSeed,
+	"gen":       cmdGen,
 	"fov":       cmdFov,
 	"height":    cmdHeight,
 	"reset":     cmdReset,
@@ -290,12 +291,8 @@ var builtins = map[string]builtinFunc{
 	"level":     cmdLevel,
 	"version":   cmdVersion,
 	"mode":      cmdMode,
-	"bookmark":  cmdBookmark,
-	"goto":      cmdGoto,
 	"elevator":  cmdElevator,
 	"edit":      cmdEdit,
-	"grab":      cmdGrab,
-	"place":     cmdPlace,
 	"img":       cmdImg,
 	"video":     cmdVideo,
 	"mod":       cmdMod,
@@ -306,8 +303,9 @@ func cmdHelp(_ []string) (string, int) {
    help              Show help      clear Clear history
    where             Position / floor count / facing / shards
    home              Return to spawn   tp x y Teleport
-    seed              Show map seed
-    version           Show build marker and active feature set
+     seed              Show map seed
+     gen [level0|maze] Show/switch map generator
+     version           Show build marker
 
    fov [value|wide|normal|+| -]  FOV 0.5~5
    height [value|high|low|ground|+| -]
@@ -317,15 +315,12 @@ func cmdHelp(_ []string) (string, int) {
    new <size|infinite> [floors]  Generate world (infinite is single-floor)
    level [n|new n size|save n name|load name n]  Floors
    stairs [up|down|list|clear]   Place/list/clear stairs
-   space [close]     200x200 flat mode / return to maze
+    space [close]     200x200 flat mode / return to generated world
     door [x y|open|close [all]|list]  Doors; key 5 interacts with door/egg/media
 
-   bookmark [name]   Mark position   goto [name] Teleport to bookmark
-   elevator [floor|home]  Change floor
-   edit [off]        Enter/leave edit mode (Q quits)
-   grab [x y]        Grab tile (default: edit cursor)
-   place [x y]       Place grabbed tile
-   save [name]       Save as ~/name.rmap (RAMAP)
+    elevator [floor|home]  Change floor
+    edit [off]        Enter/leave edit mode (Q quits; G grab, P place)
+    save [name]       Save as ~/name.rmap (RAMAP)
    load [name]       Load ~/name.rmap
     file <path>       Identify save / ELF / unknown
     music load <file> | info | clear  RAMAP music payload
@@ -340,7 +335,7 @@ func cmdHelp(_ []string) (string, int) {
 
     5                 Fullscreen wall media / toggle door / search egg wall / raise camera (ESC exits)
     E                 Talk to NPC / take core / search wall
-    Operators: | pipe  && and  || or  ; sequence  quotes and backslash escapes
+     Operators: && and  || or  ; sequence  quotes and backslash escapes
  }`
 	var names []string
 	for name := range enabledModCommands() {
@@ -497,7 +492,11 @@ func cmdFloorInfo(_ []string) (string, int) {
 	if gameMap.infinite {
 		return fmt.Sprintf("Floor %d: infinite chunked maze (seed %d)", currentFloor, gameMap.seed), 0
 	}
-	return fmt.Sprintf("Floor %d: maze (%dx%d, seed %d), all paths connected", currentFloor, gameMap.width, gameMap.height, gameMap.seed), 0
+	kind := generatorName(gameMap.generator)
+	if gameMap.generator == genMaze {
+		return fmt.Sprintf("Floor %d: %s (%dx%d, seed %d), all paths connected", currentFloor, kind, gameMap.width, gameMap.height, gameMap.seed), 0
+	}
+	return fmt.Sprintf("Floor %d: %s (%dx%d, seed %d)", currentFloor, kind, gameMap.width, gameMap.height, gameMap.seed), 0
 }
 
 func cmdSpace(args []string) (string, int) {
@@ -509,8 +508,8 @@ func cmdSpace(args []string) (string, int) {
 			return "Already in maze mode", 0
 		}
 		openMode = false
-		gameMap.regen(mazeSize)
-		return fmt.Sprintf("Back to maze mode (%dx%d)", gameMap.width, gameMap.height), 0
+		gameMap.regenWithGenerator(mazeSize, time.Now().UnixNano(), nil, activeGenerator)
+		return fmt.Sprintf("Back to %s mode (%dx%d)", generatorName(activeGenerator), gameMap.width, gameMap.height), 0
 	}
 	if openMode {
 		return "Already in flat mode", 0
@@ -556,5 +555,5 @@ func cmdNewWorld(args []string) (string, int) {
 	floorProgress = nil
 	mazeSize = gameMap.width
 	openMode = false
-	return fmt.Sprintf("New world: %d floors %dx%d, seed %d, %dms", floorCount, gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds()), 0
+	return fmt.Sprintf("New world: %d floors %dx%d, generator %s, seed %d, %dms", floorCount, gameMap.width, gameMap.height, generatorName(activeGenerator), gameMap.seed, time.Since(t0).Milliseconds()), 0
 }

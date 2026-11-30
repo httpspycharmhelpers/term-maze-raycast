@@ -369,7 +369,7 @@ func menuGenerate(size int) {
 	if gameMap.infinite {
 		msg = fmt.Sprintf("Infinite chunked world ready, seed %d, %dms", gameMap.seed, time.Since(t0).Milliseconds())
 	} else {
-		msg = fmt.Sprintf("New world: %d floors %dx%d, seed %d, %dms", floorCount, gameMap.width, gameMap.height, gameMap.seed, time.Since(t0).Milliseconds())
+		msg = fmt.Sprintf("New world: %d floors %dx%d, generator %s, seed %d, %dms", floorCount, gameMap.width, gameMap.height, generatorName(activeGenerator), gameMap.seed, time.Since(t0).Milliseconds())
 	}
 	closeMenu()
 	setStatus(msg)

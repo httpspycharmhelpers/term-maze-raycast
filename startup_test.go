@@ -92,28 +92,3 @@ func TestSaveLoadFromPathRoundtrip(t *testing.T) {
 		t.Fatalf("doors mismatch: %+v", doors)
 	}
 }
-
-func TestGrabPlaceCommands(t *testing.T) {
-	oldMap, oldDoors, oldCell := gameMap, doors, grabbedCell
-	t.Cleanup(func() { gameMap, doors, grabbedCell = oldMap, oldDoors, oldCell })
-
-	gameMap.regen(31)
-	doors = nil
-	gameMap.grid[2*gameMap.width+2] = '#'
-	gameMap.grid[4*gameMap.width+4] = ' '
-	if out, code := cmdGrab([]string{"2", "2"}); code != 0 {
-		t.Fatalf("grab: %s", out)
-	}
-	if grabbedCell != '#' {
-		t.Fatalf("grabbed=%q, want #", grabbedCell)
-	}
-	if out, code := cmdPlace([]string{"4", "4"}); code != 0 {
-		t.Fatalf("place: %s", out)
-	}
-	if gameMap.grid[4*gameMap.width+4] != '#' {
-		t.Fatal("place did not write cell")
-	}
-	if _, code := cmdGrab([]string{"9999", "9999"}); code == 0 {
-		t.Fatal("grab accepted out-of-range coords")
-	}
-}

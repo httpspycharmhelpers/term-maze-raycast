@@ -62,6 +62,10 @@ func initWorld(size, floors int, seed int64) {
 }
 
 func createFloor(f, size int, seed int64) Map {
+	return createFloorWithGenerator(f, size, seed, activeGenerator)
+}
+
+func createFloorWithGenerator(f, size int, seed int64, g mapGenerator) Map {
 	var m Map
 	if size < 7 {
 		size = defaultFloorSize
@@ -73,7 +77,7 @@ func createFloor(f, size int, seed int64) Map {
 	if floorSeedValue == 0 {
 		floorSeedValue = floorSeed(f)
 	}
-	m.regenSeedWithProgress(size, floorSeedValue, floorProgress)
+	m.regenWithGenerator(size, floorSeedValue, floorProgress, g)
 	m.addStairs(f)
 	if f == floorCount {
 		m.placeCore()
@@ -210,7 +214,7 @@ func stairAt(x, y int) (bool, bool) {
 func cmdLevel(args []string) (string, int) {
 	if len(args) == 0 {
 		var out []string
-		out = append(out, fmt.Sprintf("Floors %d, default %dx%d, core %s", floorCount, defaultFloorSize, defaultFloorSize, map[bool]string{true: "taken", false: "at top floor"}[coreTaken]))
+		out = append(out, fmt.Sprintf("Floors %d, default %dx%d, generator %s, core %s", floorCount, defaultFloorSize, defaultFloorSize, generatorName(activeGenerator), map[bool]string{true: "taken", false: "at top floor"}[coreTaken]))
 		for f := 1; f <= floorCount; f++ {
 			out = append(out, floorLabel(f))
 		}

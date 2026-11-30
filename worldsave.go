@@ -34,6 +34,7 @@ type floorSaveData struct {
 	HasCore       bool
 	StartX        int
 	StartY        int
+	Generator     uint8
 }
 
 type worldSaveData struct {
@@ -48,6 +49,7 @@ type worldSaveData struct {
 	Settings     savedSettingsState
 	WallStyle    int
 	Media        []byte
+	Generator    uint8
 }
 
 func encodeFloor(m Map) floorSaveData {
@@ -68,6 +70,7 @@ func encodeFloor(m Map) floorSaveData {
 		HasCore:    m.hasCore,
 		StartX:     m.startX,
 		StartY:     m.startY,
+		Generator:  uint8(m.generator),
 	}
 }
 
@@ -88,6 +91,7 @@ func decodeFloor(d floorSaveData) Map {
 		hasCore:    d.HasCore,
 		startX:     d.StartX,
 		startY:     d.StartY,
+		generator:  mapGenerator(d.Generator),
 	}
 	if m.coreX == 0 && m.coreY == 0 && m.hasCore {
 		m.coreX, m.coreY = -1, -1
@@ -110,6 +114,7 @@ func writeWorldSave(p string) (string, int) {
 		Settings:     savedSettingsState{FOV: settings.FOV, ShowMinimap: settings.showMinimap},
 		WallStyle:    wallStyle,
 		Media:        snapshotMedia(),
+		Generator:    uint8(activeGenerator),
 	}
 	for f, m := range worldFloors {
 		if m.infinite {
@@ -140,6 +145,11 @@ func loadWorldSave(data []byte) (string, int) {
 	var ws worldSaveData
 	if err := gob.NewDecoder(bytes.NewReader(data[22:])).Decode(&ws); err != nil {
 		return "Cannot decode RAMAP world save: " + err.Error(), 1
+	}
+	if ws.Generator == uint8(genLevel0) {
+		activeGenerator = genLevel0
+	} else {
+		activeGenerator = genMaze
 	}
 	worldFloors = floorSaveDataToMap(ws.Floors)
 	worldMode = true

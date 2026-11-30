@@ -29,6 +29,7 @@ const (
 	chunkMinimap    = 6
 	chunkEggIndices = 7
 	chunkMedia      = 8
+	chunkGenerator  = 9
 )
 
 type savedImage struct {
@@ -214,6 +215,7 @@ func writeRAMAPV4(p string) (string, int) {
 	if media := snapshotMedia(); len(media) > 0 {
 		buf = appendChunk(buf, chunkMedia, media)
 	}
+	buf = appendChunk(buf, chunkGenerator, []byte{byte(gameMap.generator)})
 	if err := os.WriteFile(p, buf, 0644); err != nil {
 		return "Save failed: " + err.Error(), 1
 	}
@@ -426,6 +428,10 @@ func loadSaveFromPath(p string) (string, int) {
 					}
 				case chunkMedia:
 					restoreMedia(payload)
+				case chunkGenerator:
+					if len(payload) > 0 {
+						m.generator = mapGenerator(payload[0])
+					}
 				}
 			}
 		}

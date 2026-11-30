@@ -33,6 +33,7 @@ type Map struct {
 	infinite  bool
 	chunks    map[chunkKey]*chunk
 	chunkSize int
+	generator mapGenerator
 }
 
 const eggPoolSize = 1024
@@ -97,6 +98,7 @@ func (m *Map) regenSeed(size int, seed int64) {
 }
 
 func (m *Map) regenSeedWithProgress(size int, seed int64, cb func(GenProgress)) {
+	m.generator = genMaze
 	w, h := size, size
 	if w < 7 {
 		w = 7
@@ -286,6 +288,7 @@ func (m *Map) makeFlat(n int) {
 	m.startX, m.startY = 1, 1
 	m.stairX, m.stairY = -1, -1
 	m.seed = time.Now().UnixNano()
+	m.generator = genMaze
 }
 
 func clampF(v, lo, hi float64) float64 {

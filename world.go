@@ -121,15 +121,6 @@ func doorListText() string {
 
 var currentFloor = 1
 
-type bookmark struct {
-	Name  string
-	X, Y  float64
-	Floor int
-	Seed  int64
-}
-
-var bookmarks []bookmark
-
 func floorSeed(f int) int64 {
 	return int64(f)*48271 + 0xCAFEBABE
 }
@@ -303,55 +294,6 @@ func cmdDoor(args []string) (string, int) {
 	}
 }
 
-func cmdBookmark(args []string) (string, int) {
-	name := strings.ToLower(strings.Join(args, "_"))
-	if name == "" {
-		name = fmt.Sprintf("point%d", len(bookmarks)+1)
-	}
-	for i := range bookmarks {
-		if bookmarks[i].Name == name {
-			bookmarks[i].X, bookmarks[i].Y = player.x, player.y
-			bookmarks[i].Floor = currentFloor
-			bookmarks[i].Seed = gameMap.seed
-			return fmt.Sprintf("Bookmark %s updated to (%d,%d) floor%d", name, int(player.x), int(player.y), currentFloor), 0
-		}
-	}
-	bookmarks = append(bookmarks, bookmark{Name: name, X: player.x, Y: player.y, Floor: currentFloor, Seed: gameMap.seed})
-	return fmt.Sprintf("Bookmark %s saved at (%d,%d) floor%d", name, int(player.x), int(player.y), currentFloor), 0
-}
-
-func cmdGoto(args []string) (string, int) {
-	if len(args) < 1 {
-		if len(bookmarks) == 0 {
-			return "No bookmarks yet (use bookmark [name] to save current position)", 0
-		}
-		var names []string
-		for _, b := range bookmarks {
-			names = append(names, fmt.Sprintf("%s:floor%d", b.Name, b.Floor))
-		}
-		return "Bookmarks: " + strings.Join(names, ","), 0
-	}
-	name := strings.ToLower(strings.Join(args, "_"))
-	for _, b := range bookmarks {
-		if b.Name != name {
-			continue
-		}
-		if b.Floor != currentFloor && !gameMap.infinite {
-			mazeBase := mazeSize
-			if mazeBase < 7 {
-				mazeBase = gameMap.width
-			}
-			gameMap.regenSeed(mazeBase, b.Seed)
-			currentFloor = b.Floor
-			openMode = false
-			doors = nil
-		}
-		player.x, player.y = b.X, b.Y
-		return fmt.Sprintf("Teleported to bookmark %s (floor%d)", name, currentFloor), 0
-	}
-	return fmt.Sprintf("No bookmark %s", name), 1
-}
-
 func cmdElevator(args []string) (string, int) {
 	f := currentFloor + 1
 	if len(args) > 0 {
@@ -421,53 +363,6 @@ func drawEditWindow(w, h int) {
 			r[i] = rune(legend[i-1])
 		}
 	}
-}
-
-func editTarget(args []string) (int, int, bool) {
-	if len(args) >= 2 {
-		x, err1 := strconv.Atoi(args[0])
-		y, err2 := strconv.Atoi(args[1])
-		if err1 != nil || err2 != nil || !gameMap.InBounds(x, y) {
-			return 0, 0, false
-		}
-		return x, y, true
-	}
-	if len(args) == 1 {
-		return 0, 0, false
-	}
-	if !editMode {
-		setEditMode(true)
-	}
-	return curX, curY, true
-}
-
-func cmdGrab(args []string) (string, int) {
-	x, y, ok := editTarget(args)
-	if !ok {
-		return "Usage: grab [x y] (default: edit cursor)", 1
-	}
-	grabbedCell = gameMap.Cell(x, y)
-	grabDoorID = doorIdxAt(x, y)
-	grabbedDoor = grabDoorID >= 0
-	return fmt.Sprintf("Grabbed %q (%d,%d) %s", grabbedCell, x, y, map[bool]string{true: "with door", false: "no door"}[grabbedDoor]), 0
-}
-
-func cmdPlace(args []string) (string, int) {
-	x, y, ok := editTarget(args)
-	if !ok {
-		return "Usage: place [x y] (default: edit cursor)", 1
-	}
-	gameMap.SetCell(x, y, grabbedCell)
-	removeDoorAt(x, y)
-	note := ""
-	if grabbedDoor {
-		placeDoor(x, y)
-		if j := doorIdxAt(x, y); j >= 0 && grabDoorID >= 0 && grabDoorID < len(doors) {
-			doors[j].Open = doors[grabDoorID].Open
-		}
-		note = " (with door)"
-	}
-	return fmt.Sprintf("Placed %q at (%d,%d)%s", grabbedCell, x, y, note), 0
 }
 
 func doorTexture(edge float64, y, ds, de int, wx float64) rune {
