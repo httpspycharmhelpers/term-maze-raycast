@@ -102,15 +102,19 @@ func TestCeilingLightPanelShape(t *testing.T) {
 	}
 	centerX := float64(tx)*ceilingLightSpacing + ceilingLightSpacing/2
 	centerY := float64(ty)*ceilingLightSpacing + ceilingLightSpacing/2
-	if c, ok := ceilingLightColorAt(centerX, centerY, seed); !ok || c != ceilingLightCore {
-		t.Fatalf("panel center missing or not bright: ok=%v color=%06x", ok, c)
-	}
-	edgeX := float64(tx)*ceilingLightSpacing + ceilingLightInset + ceilingLightEdgeSize/2
-	if c, ok := ceilingLightColorAt(edgeX, centerY, seed); !ok || c != ceilingLightEdge {
-		t.Fatalf("panel edge missing or not dim: ok=%v color=%06x", ok, c)
+	for _, p := range [][2]float64{
+		{centerX, centerY},
+		{centerX - ceilingLightSize*0.4, centerY},
+		{centerX + ceilingLightSize*0.4, centerY},
+		{centerX, centerY - ceilingLightSize*0.4},
+		{centerX, centerY + ceilingLightSize*0.4},
+	} {
+		if !ceilingLightAt(p[0], p[1], seed) {
+			t.Fatalf("solid panel missing at %.2f,%.2f", p[0], p[1])
+		}
 	}
 	gapX := float64(tx)*ceilingLightSpacing + 0.5
-	if _, ok := ceilingLightColorAt(gapX, centerY, seed); ok {
+	if ceilingLightAt(gapX, centerY, seed) {
 		t.Fatal("ceiling light generated outside panel")
 	}
 	missing := false
@@ -125,7 +129,7 @@ func TestCeilingLightPanelShape(t *testing.T) {
 	if !missing {
 		t.Fatal("no ceiling light gaps generated")
 	}
-	if _, ok := ceilingLightColorAt(float64(tx)*ceilingLightSpacing+ceilingLightSpacing/2, float64(ty)*ceilingLightSpacing+ceilingLightSpacing/2, seed); ok {
+	if ceilingLightAt(float64(tx)*ceilingLightSpacing+ceilingLightSpacing/2, float64(ty)*ceilingLightSpacing+ceilingLightSpacing/2, seed) {
 		t.Fatal("missing ceiling tile still rendered")
 	}
 }
@@ -179,14 +183,21 @@ func TestCeilingLightsRender(t *testing.T) {
 	render()
 
 	lit := 0
+	colored := 0
 	for y := 0; y < screen.height/2; y++ {
 		for x := 0; x < screen.width; x++ {
-			if colorRows[y][x] == ceilingLightCore || colorRows[y][x] == ceilingLightEdge {
+			if rows[y][x] == ceilingLightChar {
 				lit++
+			}
+			if colorRows[y][x] != 0 {
+				colored++
 			}
 		}
 	}
 	if lit == 0 {
 		t.Fatal("ceiling lights did not render")
+	}
+	if colored != 0 {
+		t.Fatalf("ceiling lights must stay colorless: colored=%d", colored)
 	}
 }

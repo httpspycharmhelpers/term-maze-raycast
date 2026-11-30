@@ -407,9 +407,10 @@ func render() {
 					}
 				}
 			} else if y < horizon {
-				if light, ok := ceilingLightColorAt(px+rowDistance(horizon-y, h)*colRayX[x], py+rowDistance(horizon-y, h)*colRayY[x], gameMap.seed); ok {
-					ch = ' '
-					col = light
+				wx := px + rowDistance(horizon-y, h)*colRayX[x]
+				wy := py + rowDistance(horizon-y, h)*colRayY[x]
+				if ceilingLightAt(wx, wy, gameMap.seed) {
+					ch = ceilingLightChar
 				} else if modCeilingChar != 0 {
 					ch = modCeilingChar
 				}
@@ -602,13 +603,10 @@ func drawStatus(w, h int) {
 }
 
 const (
-	ceilingLightSpacing  = 4.0
-	ceilingLightInset    = 1.1
-	ceilingLightSize     = 1.8
-	ceilingLightEdgeSize = 0.18
-
-	ceilingLightCore uint32 = 0xfff2c0
-	ceilingLightEdge uint32 = 0x9d8a54
+	ceilingLightSpacing = 6.0
+	ceilingLightInset   = 2.0
+	ceilingLightSize    = 2.0
+	ceilingLightChar    = '█'
 )
 
 func rowDistance(p, h int) float64 {
@@ -629,24 +627,18 @@ func ceilingLightHash(seed int64, tx, ty int) uint64 {
 }
 
 func ceilingLightEnabled(seed int64, tx, ty int) bool {
-	return ceilingLightHash(seed, tx, ty)%100 < 62
+	return ceilingLightHash(seed, tx, ty)%100 < 34
 }
 
-func ceilingLightColorAt(wx, wy float64, seed int64) (uint32, bool) {
+func ceilingLightAt(wx, wy float64, seed int64) bool {
 	tx := int(math.Floor(wx / ceilingLightSpacing))
 	ty := int(math.Floor(wy / ceilingLightSpacing))
 	if !ceilingLightEnabled(seed, tx, ty) {
-		return 0, false
+		return false
 	}
 	lx := wx - float64(tx)*ceilingLightSpacing
 	ly := wy - float64(ty)*ceilingLightSpacing
-	if lx < ceilingLightInset || lx > ceilingLightInset+ceilingLightSize || ly < ceilingLightInset || ly > ceilingLightInset+ceilingLightSize {
-		return 0, false
-	}
-	if lx < ceilingLightInset+ceilingLightEdgeSize || lx > ceilingLightInset+ceilingLightSize-ceilingLightEdgeSize || ly < ceilingLightInset+ceilingLightEdgeSize || ly > ceilingLightInset+ceilingLightSize-ceilingLightEdgeSize {
-		return ceilingLightEdge, true
-	}
-	return ceilingLightCore, true
+	return lx >= ceilingLightInset && lx <= ceilingLightInset+ceilingLightSize && ly >= ceilingLightInset && ly <= ceilingLightInset+ceilingLightSize
 }
 
 func parseArgs(args []string) (size int, saveFile string) {
