@@ -51,6 +51,10 @@ var glideStart = make(map[rune]time.Time)
 var jumpNext bool
 
 func updatePlayer(dt float64) {
+	if sdfWorld.active {
+		updateSDFPlayer(dt)
+		return
+	}
 	dirX := math.Sin(player.angle)
 	dirY := math.Cos(player.angle)
 	planeX := math.Cos(player.angle) * planeScale
@@ -176,6 +180,33 @@ func (player *Player) move() {
 
 		if menu.mode != menuOff {
 			handleMenuKey(char, keyCode)
+			continue
+		}
+
+		if sdfWorld.active {
+			switch char {
+			case 'q':
+				openMenu(menuConfirm)
+			case '\x1b':
+				openMenu(menuPause)
+			case '1', '3', '2', '8', '4', '6':
+				heldMu.Lock()
+				pressCount[char]++
+				glideStart[char] = time.Now()
+				heldMu.Unlock()
+			case '7':
+				heldMu.Lock()
+				pressCount['7']++
+				glideStart['7'] = time.Now()
+				heldMu.Unlock()
+			case '9':
+				heldMu.Lock()
+				pressCount['9']++
+				glideStart['9'] = time.Now()
+				heldMu.Unlock()
+			case 'v', 'V':
+				cycleSDFVisual()
+			}
 			continue
 		}
 

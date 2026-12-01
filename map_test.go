@@ -85,6 +85,30 @@ func TestCeilingLightPatternDeterministicAndSparse(t *testing.T) {
 	}
 }
 
+func isCeilingLightRune(ch rune) bool {
+	for _, r := range ceilingLightRunes {
+		if ch == r {
+			return true
+		}
+	}
+	return false
+}
+
+func TestCeilingLightRunesVary(t *testing.T) {
+	seed := int64(1234)
+	seen := make(map[rune]bool)
+	for i := 0; i < 32; i++ {
+		r := ceilingLightRune(float64(i*6)+3, 3, seed)
+		seen[r] = true
+		if !isCeilingLightRune(r) {
+			t.Fatalf("unexpected ceiling light rune %q", r)
+		}
+	}
+	if len(seen) < 2 {
+		t.Fatalf("ceiling light runes should vary, got %d", len(seen))
+	}
+}
+
 func TestCeilingLightPanelShape(t *testing.T) {
 	seed := int64(1234)
 	var tx, ty int
@@ -186,7 +210,7 @@ func TestCeilingLightsRender(t *testing.T) {
 	colored := 0
 	for y := 0; y < screen.height/2; y++ {
 		for x := 0; x < screen.width; x++ {
-			if rows[y][x] == ceilingLightChar {
+			if isCeilingLightRune(rows[y][x]) {
 				lit++
 			}
 			if colorRows[y][x] != 0 {

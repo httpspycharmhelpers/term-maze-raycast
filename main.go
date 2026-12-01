@@ -237,6 +237,15 @@ func render() {
 		flushFrame(w, h, resized)
 		return
 	}
+	if sdfWorld.active {
+		renderInfiniteSDF(w, h)
+		if !ui.active && time.Now().UnixNano() < statusUntil {
+			drawStatus(w, h)
+		}
+		drawMenu(w, h)
+		flushFrame(w, h, resized)
+		return
+	}
 
 	dirX := math.Sin(player.angle)
 	dirY := math.Cos(player.angle)
@@ -410,7 +419,7 @@ func render() {
 				wx := px + rowDistance(horizon-y, h)*colRayX[x]
 				wy := py + rowDistance(horizon-y, h)*colRayY[x]
 				if ceilingLightAt(wx, wy, gameMap.seed) {
-					ch = ceilingLightChar
+					ch = ceilingLightRune(wx, wy, gameMap.seed)
 				} else if modCeilingChar != 0 {
 					ch = modCeilingChar
 				}
@@ -606,8 +615,9 @@ const (
 	ceilingLightSpacing = 6.0
 	ceilingLightInset   = 2.0
 	ceilingLightSize    = 2.0
-	ceilingLightChar    = '#'
 )
+
+var ceilingLightRunes = []rune{'o', 'O', '0', '8', '&', '?'}
 
 func rowDistance(p, h int) float64 {
 	if p <= 0 {
@@ -639,6 +649,17 @@ func ceilingLightAt(wx, wy float64, seed int64) bool {
 	lx := wx - float64(tx)*ceilingLightSpacing
 	ly := wy - float64(ty)*ceilingLightSpacing
 	return lx >= ceilingLightInset && lx <= ceilingLightInset+ceilingLightSize && ly >= ceilingLightInset && ly <= ceilingLightInset+ceilingLightSize
+}
+
+func ceilingLightRune(wx, wy float64, seed int64) rune {
+	tx := int(math.Floor(wx / ceilingLightSpacing))
+	ty := int(math.Floor(wy / ceilingLightSpacing))
+	lx := wx - float64(tx)*ceilingLightSpacing - ceilingLightInset
+	ly := wy - float64(ty)*ceilingLightSpacing - ceilingLightInset
+	px := int(math.Floor(lx / ceilingLightSize * 3))
+	py := int(math.Floor(ly / ceilingLightSize * 3))
+	h := ceilingLightHash(seed^0x85ebca6b, tx*3+px, ty*5+py)
+	return ceilingLightRunes[h%uint64(len(ceilingLightRunes))]
 }
 
 func parseArgs(args []string) (size int, saveFile string) {

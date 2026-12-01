@@ -8,27 +8,38 @@ import (
 const (
 	CellWall  uint8 = 0
 	CellFloor uint8 = 1
+
+	KindNone     uint8 = 0
+	KindCorridor uint8 = 1
+	KindRoom     uint8 = 2
+	KindPoly     uint8 = 3
+	KindHall     uint8 = 4
 )
 
 type GenConfig struct {
-	Seed        int64
-	Width       int
-	Height      int
-	Fill        float64
-	MaxLayers   int
-	LayerMin    int
-	LayerMax    int
-	MergeStop   float64
-	Rooms       int
-	RoomMin     int
-	RoomMax     int
-	PillarRooms int
-	PillarMin   int
-	PillarMax   int
-	PillarSpace int
-	PolyRooms   int
-	PolyMin     int
-	PolyMax     int
+	Seed         int64
+	Width        int
+	Height       int
+	Fill         float64
+	MaxLayers    int
+	LayerMin     int
+	LayerMax     int
+	MergeStop    float64
+	Rooms        int
+	RoomMin      int
+	RoomMax      int
+	PillarRooms  int
+	PillarMin    int
+	PillarMax    int
+	PillarSpace  int
+	PolyRooms    int
+	PolyMin      int
+	PolyMax      int
+	Walkers      int
+	WalkerSteps  int
+	WalkerTurn   float64
+	WalkerBranch float64
+	WalkerRadius int
 }
 
 type World struct {
@@ -36,41 +47,93 @@ type World struct {
 	Width  int
 	Height int
 	Grid   []uint8
+	Kind   []uint8
 	floors int
 }
 
 func DefaultGenConfig(seed int64) GenConfig {
 	return GenConfig{
-		Seed:        seed,
-		Width:       96,
-		Height:      96,
-		Fill:        0.55,
-		MaxLayers:   1400,
-		LayerMin:    24,
-		LayerMax:    180,
-		MergeStop:   0.5,
-		Rooms:       4,
-		RoomMin:     4,
-		RoomMax:     18,
-		PillarRooms: 3,
-		PillarMin:   10,
-		PillarMax:   24,
-		PillarSpace: 4,
-		PolyRooms:   3,
-		PolyMin:     4,
-		PolyMax:     11,
+		Seed:         seed,
+		Width:        96,
+		Height:       96,
+		Fill:         0.55,
+		MaxLayers:    1400,
+		LayerMin:     24,
+		LayerMax:     180,
+		MergeStop:    0.5,
+		Rooms:        4,
+		RoomMin:      4,
+		RoomMax:      18,
+		PillarRooms:  3,
+		PillarMin:    10,
+		PillarMax:    24,
+		PillarSpace:  4,
+		PolyRooms:    3,
+		PolyMin:      4,
+		PolyMax:      11,
+		Walkers:      8,
+		WalkerSteps:  650,
+		WalkerTurn:   0.62,
+		WalkerBranch: 0.018,
+		WalkerRadius: 1,
 	}
 }
 
 func GenerateWorld(cfg GenConfig) World {
 	rng := rand.New(rand.NewSource(cfg.Seed))
-	w := World{Seed: cfg.Seed, Width: cfg.Width, Height: cfg.Height, Grid: make([]uint8, cfg.Width*cfg.Height)}
+	w := World{Seed: cfg.Seed, Width: cfg.Width, Height: cfg.Height, Grid: make([]uint8, cfg.Width*cfg.Height), Kind: make([]uint8, cfg.Width*cfg.Height)}
+	carveWalkers(&w, cfg, rng)
 	carveCorridors(&w, cfg, rng)
 	carveRooms(&w, cfg, rng, cfg.Rooms, cfg.RoomMin, cfg.RoomMax, false)
 	carvePolyRooms(&w, cfg, rng)
 	carveRooms(&w, cfg, rng, cfg.PillarRooms, cfg.PillarMin, cfg.PillarMax, true)
 	cleanup(&w)
 	return w
+}
+
+func carveWalkers(w *World, cfg GenConfig, rng *rand.Rand) {
+	if cfg.Walkers <= 0 {
+		return
+	}
+	directions := [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	walkers := make([][4]int, 0, cfg.Walkers)
+	for i := 0; i < cfg.Walkers; i++ {
+		walkers = append(walkers, [4]int{rng.Intn(cfg.Width-2) + 1, rng.Intn(cfg.Height-2) + 1, directions[rng.Intn(4)][0], directions[rng.Intn(4)][1]})
+	}
+	steps := cfg.WalkerSteps
+	if steps <= 0 {
+		steps = cfg.Width * cfg.Height / 4
+	}
+	for step := 0; step < steps; step++ {
+		idx := rng.Intn(len(walkers))
+		wx := &walkers[idx][0]
+		wy := &walkers[idx][1]
+		if rng.Float64() > cfg.WalkerTurn {
+			d := directions[rng.Intn(4)]
+			walkers[idx][2], walkers[idx][3] = d[0], d[1]
+		}
+		nx := *wx + walkers[idx][2]
+		ny := *wy + walkers[idx][3]
+		if nx < 1 || ny < 1 || nx >= cfg.Width-1 || ny >= cfg.Height-1 {
+			d := directions[rng.Intn(4)]
+			walkers[idx][2], walkers[idx][3] = d[0], d[1]
+			continue
+		}
+		*wx, *wy = nx, ny
+		r := cfg.WalkerRadius
+		if r < 0 {
+			r = 0
+		}
+		for oy := -r; oy <= r; oy++ {
+			for ox := -r; ox <= r; ox++ {
+				w.setKind(nx+ox, ny+oy, CellFloor, KindCorridor)
+			}
+		}
+		if rng.Float64() < cfg.WalkerBranch && len(walkers) < 32 {
+			d := directions[rng.Intn(4)]
+			walkers = append(walkers, [4]int{nx, ny, d[0], d[1]})
+		}
+	}
 }
 
 func (w World) At(x, y int) uint8 {
@@ -80,12 +143,26 @@ func (w World) At(x, y int) uint8 {
 	return w.Grid[y*w.Width+x]
 }
 
+func (w World) KindAt(x, y int) uint8 {
+	if x < 0 || y < 0 || x >= w.Width || y >= w.Height {
+		return KindNone
+	}
+	return w.Kind[y*w.Width+x]
+}
+
 func (w *World) set(x, y int, v uint8) {
+	w.setKind(x, y, v, KindNone)
+}
+
+func (w *World) setKind(x, y int, v, kind uint8) {
 	if x < 0 || y < 0 || x >= w.Width || y >= w.Height {
 		return
 	}
 	i := y*w.Width + x
 	if w.Grid[i] == v {
+		if v == CellFloor && kind != 0 {
+			w.Kind[i] = kind
+		}
 		return
 	}
 	if w.Grid[i] == CellFloor {
@@ -95,6 +172,11 @@ func (w *World) set(x, y int, v uint8) {
 		w.floors++
 	}
 	w.Grid[i] = v
+	if v == CellFloor {
+		w.Kind[i] = kind
+	} else {
+		w.Kind[i] = 0
+	}
 }
 
 func (w World) floorFraction() float64 {
@@ -122,7 +204,7 @@ func carveMazeLayer(w *World, cfg GenConfig, rng *rand.Rand) {
 		idx := rng.Intn(len(active))
 		p := active[idx]
 		x, y := p%w.Width, p/w.Width
-		w.set(x, y, CellFloor)
+		w.setKind(x, y, CellFloor, KindCorridor)
 		neighbors := make([]int, 0, 4)
 		for _, q := range []int{p - 2, p + 2, p - 2*w.Width, p + 2*w.Width} {
 			nx, ny := q%w.Width, q/w.Width
@@ -143,8 +225,8 @@ func carveMazeLayer(w *World, cfg GenConfig, rng *rand.Rand) {
 		if w.At(q%w.Width, q/w.Width) == CellFloor && rng.Float64() < cfg.MergeStop {
 			continue
 		}
-		w.set((x+q%w.Width)/2, (y+q/w.Width)/2, CellFloor)
-		w.set(q%w.Width, q/w.Width, CellFloor)
+		w.setKind((x+q%w.Width)/2, (y+q/w.Width)/2, CellFloor, KindCorridor)
+		w.setKind(q%w.Width, q/w.Width, CellFloor, KindCorridor)
 		active = append(active, q)
 		budget--
 	}
@@ -173,9 +255,13 @@ func randomRect(cfg GenConfig, rng *rand.Rand, minSize, maxSize int) (int, int, 
 func carveRooms(w *World, cfg GenConfig, rng *rand.Rand, count, minSize, maxSize int, pillars bool) {
 	for i := 0; i < count; i++ {
 		x, y, rw, rh := randomRect(cfg, rng, minSize, maxSize)
+		kind := KindRoom
+		if pillars {
+			kind = KindHall
+		}
 		for yy := y; yy < y+rh; yy++ {
 			for xx := x; xx < x+rw; xx++ {
-				w.set(xx, yy, CellFloor)
+				w.setKind(xx, yy, CellFloor, kind)
 			}
 		}
 		if !pillars {
@@ -230,7 +316,7 @@ func carvePolyRooms(w *World, cfg GenConfig, rng *rand.Rand) {
 		for yy := cy - radius; yy <= cy+radius; yy++ {
 			for xx := cx - radius; xx <= cx+radius; xx++ {
 				if pointInPolygon(float64(xx)+0.5, float64(yy)+0.5, verts) {
-					w.set(xx, yy, CellFloor)
+					w.setKind(xx, yy, CellFloor, KindPoly)
 				}
 			}
 		}
@@ -262,6 +348,7 @@ func cleanup(w *World) {
 	}
 	for _, p := range changes {
 		w.Grid[p] = CellWall
+		w.Kind[p] = KindNone
 		w.floors--
 	}
 }

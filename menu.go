@@ -16,6 +16,7 @@ type menuMode int
 const (
 	menuOff menuMode = iota
 	menuStart
+	menuInfinite
 	menuPause
 	menuSettings
 	menuLoad
@@ -91,8 +92,13 @@ func listSaves() []string {
 func menuItems() []string {
 	switch menu.mode {
 	case menuStart:
-		return []string{"Start Game", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
+		return []string{"Start Game", "Infinite Backrooms", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
+	case menuInfinite:
+		return []string{"Start: Monochrome ASCII", "Start: Color", "Start: ASCII + color", "Back"}
 	case menuPause:
+		if sdfWorld.active {
+			return []string{"Resume", "Visual: " + sdfVisualName(sdfWorld.visual), "Restart Level", "Exit to Classic World", "Quit"}
+		}
 		return []string{"Resume", "Save Game", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
 	case menuSettings:
 		onOff := "OFF"
@@ -230,23 +236,50 @@ func menuActivate() {
 	case menuStart:
 		switch menu.cursor {
 		case 0:
+			sdfWorld.active = false
 			closeMenu()
 		case 1:
-			openSub(menuNewWorld)
+			openSub(menuInfinite)
 		case 2:
-			openSub(menuLoad)
+			openSub(menuNewWorld)
 		case 3:
-			openSub(menuSettings)
+			openSub(menuLoad)
 		case 4:
-			openSub(menuMods)
+			openSub(menuSettings)
 		case 5:
-			openSub(menuSaveManager)
+			openSub(menuMods)
 		case 6:
-			openSub(menuHelp)
+			openSub(menuSaveManager)
 		case 7:
+			openSub(menuHelp)
+		case 8:
 			openSub(menuConfirm)
 		}
+	case menuInfinite:
+		if menu.cursor >= len(sdfVisualNames) {
+			menuBack()
+			return
+		}
+		startInfiniteSDF(menu.cursor)
 	case menuPause:
+		if sdfWorld.active {
+			switch menu.cursor {
+			case 0:
+				closeMenu()
+			case 1:
+				cycleSDFVisual()
+				menu.note = "Visual: " + sdfVisualName(sdfWorld.visual)
+			case 2:
+				resetSDFLevel()
+				closeMenu()
+				setStatus(fmt.Sprintf("Infinite Backrooms: level %d restarted", sdfWorld.level+1))
+			case 3:
+				exitInfiniteSDF()
+			case 4:
+				openSub(menuConfirm)
+			}
+			return
+		}
 		switch menu.cursor {
 		case 0:
 			closeMenu()
@@ -337,6 +370,7 @@ func menuActivate() {
 			return
 		}
 		player.jumpY, player.jumpV = 0, 0
+		sdfWorld.active = false
 		closeMenu()
 		setStatus(out)
 	case menuNewWorld:
@@ -365,6 +399,7 @@ func menuGenerate(size int) {
 	openMode = false
 	spinOn = false
 	player.init(float64(gameMap.startX), float64(gameMap.startY))
+	sdfWorld.active = false
 	msg := "New world"
 	if gameMap.infinite {
 		msg = fmt.Sprintf("Infinite chunked world ready, seed %d, %dms", gameMap.seed, time.Since(t0).Milliseconds())
@@ -379,6 +414,8 @@ func menuTitle() string {
 	switch menu.mode {
 	case menuStart:
 		return "TERM MAZE RAYCAST"
+	case menuInfinite:
+		return "INFINITE BACKROOMS"
 	case menuPause:
 		return "PAUSED"
 	case menuSettings:
