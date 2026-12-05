@@ -65,7 +65,7 @@ func startInfiniteSDF(visual int) {
 	sdfWorld.visual = visual
 	resetSDFLevel()
 	closeMenu()
-	setStatus(fmt.Sprintf("Infinite Backrooms: Level 0, %s", sdfVisualName(visual)))
+	setStatus(fmt.Sprintf("Infinite mode: sector %d, %s", sdfWorld.level+1, sdfVisualName(visual)))
 }
 
 func resetSDFLevel() {
@@ -81,7 +81,7 @@ func resetSDFLevel() {
 func advanceSDFLevel() {
 	sdfWorld.level++
 	resetSDFLevel()
-	setStatus(fmt.Sprintf("Level 0 sector %d", sdfWorld.level+1))
+	setStatus(fmt.Sprintf("Sector %d", sdfWorld.level+1))
 }
 
 func exitInfiniteSDF() {
@@ -303,7 +303,7 @@ func sdfRune(k float64) rune {
 }
 
 func sdfHUD(w, h int) {
-	text := fmt.Sprintf(" LEVEL 0 / SECTOR %d  %s  V:view  ESC:pause ", sdfWorld.level+1, sdfVisualName(sdfWorld.visual))
+	text := fmt.Sprintf(" SECTOR %d  %s  V:view  ESC:pause ", sdfWorld.level+1, sdfVisualName(sdfWorld.visual))
 	for i, r := range text {
 		if i >= w {
 			break

@@ -92,7 +92,7 @@ func listSaves() []string {
 func menuItems() []string {
 	switch menu.mode {
 	case menuStart:
-		return []string{"Start Game", "Infinite Backrooms", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
+		return []string{"Start Game", "Infinite Mode", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
 	case menuInfinite:
 		return []string{"Start: Monochrome ASCII", "Start: Color", "Start: ASCII + color", "Back"}
 	case menuPause:
@@ -272,7 +272,7 @@ func menuActivate() {
 			case 2:
 				resetSDFLevel()
 				closeMenu()
-				setStatus(fmt.Sprintf("Infinite Backrooms: level %d restarted", sdfWorld.level+1))
+				setStatus(fmt.Sprintf("Infinite mode: sector %d restarted", sdfWorld.level+1))
 			case 3:
 				exitInfiniteSDF()
 			case 4:
@@ -415,7 +415,7 @@ func menuTitle() string {
 	case menuStart:
 		return "TERM MAZE RAYCAST"
 	case menuInfinite:
-		return "INFINITE BACKROOMS"
+		return "INFINITE MODE"
 	case menuPause:
 		return "PAUSED"
 	case menuSettings:
