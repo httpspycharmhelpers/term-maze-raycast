@@ -185,7 +185,7 @@ func modCompatibilityError(m ModInfo) error {
 		return fmt.Errorf("mod %s is incompatible: api=%q, want %q", m.ID, blankDash(m.API), modAPIVersion)
 	}
 	switch strings.ToLower(m.Type) {
-	case "texture", "asset", "map":
+	case "texture", "asset", "map", "ui", "story", "structure", "command", "bundle", "patch":
 	default:
 		return fmt.Errorf("mod %s has unknown type %q", m.ID, blankDash(m.Type))
 	}
@@ -312,16 +312,14 @@ func modResourcePath(m ModInfo, key string) string {
 }
 
 func applyMods() {
-	modWallChars, modFloorChars, modCeilingChar = nil, nil, 0
-	modUIStyle, modUIStyles = -1, nil
-	wasmNPCs = nil
-	if len(eggPatterns) > 1 {
-		eggPatterns[1] = [8][8]rune{}
-	}
+	resetModPatches()
 	for _, m := range installedMods {
 		if !m.Enabled {
 			continue
 		}
+		applyModThemePatch(modThemeFromKV(m))
+		applyModInteractRule(modInteractFromKV(m))
+		modStructures = append(modStructures, modStructuresFromKV(m)...)
 		styleName := strings.ToLower(m.Init["style"])
 		if styleName == "" {
 			styleName = strings.ToLower(m.Manifest["style"])
@@ -372,8 +370,8 @@ func applyMods() {
 			}
 		}
 		if p := modResourcePath(m, "wasm"); p != "" {
-			if npcs, err := runWasmMod(m.ID, p); err == nil {
-				wasmNPCs = append(wasmNPCs, npcs...)
+			if plugin, err := loadWasmMod(m.ID, p); err == nil {
+				wasmNPCs = append(wasmNPCs, plugin.npcs...)
 			}
 		}
 	}
@@ -392,7 +390,7 @@ func modWarn(m ModInfo) string {
 
 func cmdMod(args []string) (string, int) {
 	if len(args) == 0 {
-		return "Usage: mod list | info <id> | check <id> | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | exit | build <id> [--yes]", 1
+		return "Usage: mod list | info <id> | check <id> | commands [enabled] | rules | patches | rate <id> 1-5 [comment] | reviews [id] | install <file.zip> | enable <id> | disable <id> | remove <id> | use <id> | exit | build <id> [--yes]", 1
 	}
 	switch args[0] {
 	case "list":
@@ -445,6 +443,23 @@ func cmdMod(args []string) (string, int) {
 			return err.Error(), 1
 		}
 		return modCheck(m)
+	case "commands":
+		return cmdModCommands(args[1:])
+	case "rules":
+		return "Key 5 interaction rules (priority ascending):\n" + interactRuleListing(), 0
+	case "patches":
+		var lines []string
+		for _, m := range installedMods {
+			if !m.Enabled {
+				continue
+			}
+			lines = append(lines, fmt.Sprintf("%s: %s", m.ID, patchApplyDelay(m)))
+		}
+		return "Active patch layers: " + modPatchSummary() + "\n" + strings.Join(lines, "\n"), 0
+	case "rate":
+		return cmdModRate(args[1:])
+	case "reviews":
+		return cmdModReviews(args[1:])
 	case "install":
 		if len(args) < 2 {
 			return "Usage: mod install <file.zip>", 1
@@ -559,7 +574,7 @@ func modCheck(m ModInfo) (string, int) {
 	if err := modCompatibilityError(m); err != nil {
 		problems = append(problems, err.Error())
 	}
-	for _, key := range []string{"wall", "floor", "ceiling", "egg", "music", "npcs", "wasm"} {
+	for _, key := range []string{"wall", "floor", "ceiling", "egg", "music", "npcs", "wasm", "structures"} {
 		if strings.TrimSpace(m.Init[key]) != "" && modResourcePath(m, key) == "" {
 			problems = append(problems, "resource missing: res/"+m.Init[key])
 		}
@@ -584,7 +599,19 @@ func modCheck(m ModInfo) (string, int) {
 	if commands == "" {
 		commands = "-"
 	}
-	return fmt.Sprintf("Mod %s compatible: type=%s game=%s api=%s build=%s commands=%s", m.ID, m.Type, m.Game, m.API, build, commands), 0
+	score, notes := modPlayabilityScore(m)
+	verdict := "needs work"
+	if score >= 80 {
+		verdict = "great"
+	} else if score >= 60 {
+		verdict = "playable"
+	}
+	out := fmt.Sprintf("Mod %s compatible: type=%s game=%s api=%s patch=%s build=%s commands=%s", m.ID, m.Type, m.Game, m.API, patchApplyDelay(m), build, commands)
+	out += fmt.Sprintf("\nPlayability score: %d/100 (%s)", score, verdict)
+	if len(notes) > 0 {
+		out += "\nNotes: " + strings.Join(notes, "; ")
+	}
+	return out, 0
 }
 
 func cmdMode(args []string) (string, int) {
@@ -643,6 +670,25 @@ func modExecutablePath(m ModInfo) string {
 
 func enabledModCommands() map[string]modCommandSpec {
 	out := map[string]modCommandSpec{}
+	// WASM layer-3 commands registered by enabled plugins.
+	for _, p := range loadedWasmPlugins {
+		enabled := false
+		for _, m := range installedMods {
+			if m.ID == p.id && m.Enabled {
+				enabled = true
+				break
+			}
+		}
+		if !enabled {
+			continue
+		}
+		for name, wc := range p.commands {
+			out[name] = modCommandSpec{
+				ID: p.id, Name: name, Usage: wc.Usage,
+				Path: "__wasm__", Interactive: false,
+			}
+		}
+	}
 	projByID := map[string]projectionWanted{}
 	for _, w := range wantedProjections() {
 		projByID[w.id] = w
@@ -691,6 +737,13 @@ func findEnabledModCommand(name string) (modCommandSpec, bool) {
 }
 
 func runModCommand(spec modCommandSpec, args []string, stdin []byte) cmdResult {
+	if spec.Path == "__wasm__" {
+		if wc, ok := modWasmCommands[spec.Name]; ok {
+			out, code := wc.Run(args)
+			return cmdResult{text: out, code: code}
+		}
+		return cmdResult{text: spec.Name + ": WASM command not loaded", code: 127}
+	}
 	if !fileExists(spec.Path) {
 		return cmdResult{text: spec.Name + ": executable missing; run 'mod build " + spec.ID + " --yes'", code: 127}
 	}
@@ -799,7 +852,11 @@ func modInstall(path string) (string, int) {
 		if err != nil {
 			return "Extract failed: " + err.Error(), 1
 		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		mode := os.FileMode(0o644)
+		if f.Mode()&0o111 != 0 {
+			mode = 0o755
+		}
+		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 		if err != nil {
 			rc.Close()
 			return "Extract failed: " + err.Error(), 1
@@ -822,6 +879,8 @@ func modInstall(path string) (string, int) {
 	m, err := loadModInfo(id)
 	if err != nil {
 		_ = os.RemoveAll(dir)
+		scanMods()
+		saveEnabledMods()
 		return "Install failed: " + err.Error(), 1
 	}
 	autoBuild := strings.EqualFold(firstNonEmpty(m.Init["auto_build"], m.Manifest["auto_build"]), "1") ||
@@ -900,7 +959,7 @@ type gameStateBackup struct {
 var savedGameState *gameStateBackup
 
 func snapshotGameState() *gameStateBackup {
-	return &gameStateBackup{
+	b := &gameStateBackup{
 		gameMap: gameMap, worldFloors: worldFloors, floorDoors: floorDoors, doors: doors,
 		currentFloor: currentFloor, floorCount: floorCount, defaultSize: defaultFloorSize,
 		coreTaken: coreTaken, gameWon: gameWon, worldMode: worldMode, mazeSize: mazeSize,
@@ -910,6 +969,10 @@ func snapshotGameState() *gameStateBackup {
 		modCeilingChar: modCeilingChar, uiStyle: uiStyle, modUIStyle: modUIStyle,
 		modUIStyles: append([]int{}, modUIStyles...),
 	}
+	if len(eggPatterns) > 1 {
+		b.eggPattern = eggPatterns[1]
+	}
+	return b
 }
 
 func restoreGameState(b *gameStateBackup) {
@@ -943,9 +1006,7 @@ func enterModPack(m ModInfo) (string, int) {
 		return "Map save missing: " + err.Error(), 1
 	}
 	if savedGameState == nil {
-		b := snapshotGameState()
-		b.eggPattern = eggPatterns[1]
-		savedGameState = b
+		savedGameState = snapshotGameState()
 	}
 	activeModPack = m.ID
 	activeNPCs = loadModNPCs(m)

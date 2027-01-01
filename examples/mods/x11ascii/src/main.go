@@ -278,6 +278,9 @@ func run() int {
 	once := flag.Bool("once", false, "只渲染一帧后退出")
 	forceInput := flag.Bool("forceinput", false, "treat piped stdin as a terminal so injected input is accepted")
 	use256 := flag.Bool("256", false, "用 ANSI-256 调色板量化颜色（省带宽、兼容老终端）")
+	mono := flag.Bool("mono", false, "纯 ASCII 单色输出（无 ANSI 颜色，兼容所有终端与老设备）")
+	charset := flag.String("charset", "block", "字符集：block(半块真彩) | ascii(7位亮度阶梯) | dense(高细节ASCII) | shade(单色灰阶块)")
+	theme := flag.String("theme", "auto", "配色主题：auto | mono | classic | amber | green | christmas | newyear | cyber")
 	renderOn := flag.Bool("render", false, "用 XRender 在服务端缩放整屏。实测 Termux:X11 上更慢（5fps vs 9fps，软件缩放抢 CPU），默认关；-render 打开")
 	idleFPS := flag.Int("idle-fps", 5, "画面无变化时降到的帧率（0=不降帧）")
 	fit := flag.Bool("fit", false, "保持源画面宽高比（letterbox，会留黑边）。默认关＝强制铺满整个终端，横屏/弹键盘时两侧不留黑边；按 f 随时切")
@@ -669,6 +672,24 @@ func run() int {
 	}()
 
 	out := newWriter(os.Stdout, mode)
+	if *mono {
+		*charset = charsetASCII
+	}
+	out.setCharset(*charset)
+	switch strings.ToLower(*theme) {
+	case "mono", "ascii":
+		out.setCharset(charsetASCII)
+	case "christmas", "xmas":
+		out.setTint(60, 140, 90)
+	case "newyear", "ny":
+		out.setTint(190, 130, 40)
+	case "cyber":
+		out.setTint(40, 120, 170)
+	case "amber":
+		out.setTint(180, 110, 20)
+	case "green":
+		out.setTint(40, 170, 70)
+	}
 	missing := 0
 
 	interval := time.Second / time.Duration(*fps)

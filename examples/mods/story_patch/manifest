@@ -1,0 +1,8 @@
+type: story
+name: Chronicle of the Endless Maze
+version: 1.0
+author: term-maze-raycast official example
+depends: none
+game: term-maze-raycast
+api: 1
+patch: instant

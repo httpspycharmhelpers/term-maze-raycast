@@ -32,7 +32,25 @@ Available commands:
 
     mode                  Alias of mod (init.r overrides manifest)
 
-    5                 Fullscreen wall media / toggle door / search egg wall / raise camera (ESC exits)
+    [5]               Interaction key (not a command): door / ruins / mod rules / fullscreen media (ESC exits)
     E                 Talk to NPC / take core / search wall
      Operators: && and  || or  ; sequence  quotes and backslash escapes
+
+   NEW IN 1.1 (themes / models / map / mod reviews):
+     theme [id|list|next|prev]  Switch theme (mono/classic/amber/green/christmas/newyear/cyber)
+     model [corridor|door|stairs|core|cube]  Show annotated 3D ASCII model
+     map [all]        Print overhead ASCII map of explored cells
+     seed [n]         Show or set world seed (sets a reproducible world)
+     help <command>   Show detailed usage of one built-in or enabled mod command
+     Tab              Complete command names in the command panel
+     mod commands     List commands declared by enabled mods
+     mod rate <id> 1-5 [comment]   Rate a mod's playability (unofficial player review)
+     mod reviews [id]              Show player ratings / comments
+     mod check <id>   Compatibility + playability score (0-100)
+
+   NEW IN 1.2 (patch mods / wonders / hybrid SDF engine):
+     gen wonders     Procedural wonders: rings, colonnades, spirals, pyramids, vaults, shrines
+     engine dda|sdf   Switch between DDA maze and infinite 3D SDF ASCII engine
+     mod rules       Show key-5 interaction priority rules (core + mod declarations)
+     mod patches     Show active patch layers from enabled mods
  }

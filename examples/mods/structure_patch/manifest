@@ -1,0 +1,8 @@
+type: structure
+name: Wonders Structure Pack
+version: 1.0
+author: term-maze-raycast official example
+depends: gen wonders
+game: term-maze-raycast
+api: 1
+patch: instant

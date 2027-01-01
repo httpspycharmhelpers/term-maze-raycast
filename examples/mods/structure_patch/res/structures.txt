@@ -1,0 +1,6 @@
+# name|kind|weight|minSize|maxSize|ASCII pattern ('/' separates rows)
+# '#'=wall  '.'/' '=floor  'E'=ruins egg wall  'S'/'s'=stair  'C'=core
+Rune Cross|shrine|3|7|13|###.###/#.....#/#..#..#/...C.../#..#..#/#.....#/###.###
+Spiral Well|spiral|2|7|13|###.###/#.....#/#.###.#/...S.../#.###.#/#.....#/###.###
+Hall of Mirrors|colonnade|2|7|13|###.###/#.#.#.#/#...../......./#...../#.#.#.#/###.###
+Ruins Vault|vault|1|7|13|###.###/#E...E#/#.###.#/...S.../#.###.#/#E...E#/###.###

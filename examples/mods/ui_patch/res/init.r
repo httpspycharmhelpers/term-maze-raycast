@@ -1,0 +1,19 @@
+# Layer-1 declarative UI/theme patch: no code, no build, instant effect.
+style=bracket
+theme=classic
+theme_name=Royal Frost
+theme_desc=Mod-defined ice-blue UI & glyph palette (single-hue, no full color)
+theme_wall_rgb=8ecae6
+theme_edge_rgb=219ebc
+theme_floor_rgb=4d7c8a
+theme_ceil_rgb=8ecae6
+theme_accent_rgb=ffb703
+theme_special_rgb=fb8500
+theme_wall=|_\/+
+theme_floor=.,:-
+theme_ceiling=*
+theme_effect=none
+wall=|_/+
+floor=.,:-
+ceiling=*
+patch=instant

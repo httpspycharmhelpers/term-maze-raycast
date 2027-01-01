@@ -14,21 +14,33 @@ type mapGenerator uint8
 const (
 	genMaze mapGenerator = iota
 	genLevel0
+	genRooms
+	genWonders
 )
 
-var activeGenerator = genLevel0
+var activeGenerator = genWonders
 
 func generatorName(g mapGenerator) string {
-	if g == genLevel0 {
+	switch g {
+	case genLevel0:
 		return "level0"
+	case genRooms:
+		return "rooms"
+	case genWonders:
+		return "wonders"
+	default:
+		return "maze"
 	}
-	return "maze"
 }
 
 func generatorFromString(s string) (mapGenerator, bool) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "level0", "l0", "level":
 		return genLevel0, true
+	case "rooms", "halls", "open":
+		return genRooms, true
+	case "wonders", "wonder", "curious", "structures":
+		return genWonders, true
 	case "maze", "original", "classic":
 		return genMaze, true
 	}
@@ -37,14 +49,14 @@ func generatorFromString(s string) (mapGenerator, bool) {
 
 func cmdGen(args []string) (string, int) {
 	if len(args) == 0 {
-		return fmt.Sprintf("Generator: %s", generatorName(activeGenerator)), 0
+		return fmt.Sprintf("Generator: %s (available: level0, maze, rooms, wonders; %d mod structures)", generatorName(activeGenerator), len(modStructures)), 0
 	}
 	if len(args) != 1 {
-		return "Usage: gen [level0|maze]", 1
+		return "Usage: gen [level0|maze|rooms|wonders]", 1
 	}
 	g, ok := generatorFromString(args[0])
 	if !ok {
-		return "Usage: gen [level0|maze]", 1
+		return "Usage: gen [level0|maze|rooms|wonders]", 1
 	}
 	activeGenerator = g
 	if !gameMap.infinite {
@@ -90,11 +102,16 @@ func regenerateFiniteFloors() {
 }
 
 func (m *Map) regenWithGenerator(size int, seed int64, cb func(GenProgress), g mapGenerator) {
-	if g == genLevel0 {
+	switch g {
+	case genLevel0:
 		m.regenLevel0SeedWithProgress(size, seed, cb)
-		return
+	case genRooms:
+		m.regenRoomsSeedWithProgress(size, seed, cb)
+	case genWonders:
+		m.regenWondersSeedWithProgress(size, seed, cb)
+	default:
+		m.regenSeedWithProgress(size, seed, cb)
 	}
-	m.regenSeedWithProgress(size, seed, cb)
 }
 
 func (m *Map) regenLevel0SeedWithProgress(size int, seed int64, cb func(GenProgress)) {

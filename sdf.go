@@ -4,9 +4,39 @@ import (
 	"fmt"
 	"math"
 	"time"
-
-	"github.com/httpspycharmhelpers/term-maze-raycast/level0gen"
 )
+
+// Endless mode: a real 3D signed-distance-field scene raymarched into ASCII.
+// Geometry is procedural and infinite; presentation is identical in style to
+// the DDA maze (theme glyphs, distance shading, monochrome-first).
+
+const (
+	sdfCellSize = 6.0
+	sdfEyeHeight = 1.62
+	sdfBodyRadius = 0.3
+	sdfMoveStep = 0.36
+	sdfGlideMove = 3.2
+	sdfTurnStep = 0.15
+	sdfGlideTurn = 2.2
+	sdfLookStep = 0.07
+	sdfGlideLook = 1.1
+	sdfGlideWindow = 250 * time.Millisecond
+	sdfMaxMarch = 72
+	sdfMaxDist = 42.0
+	sdfEps = 0.015
+	sdfLevelSalt = 0x4f1bbcdcbfa54001
+)
+
+const (
+	sdfMatFloor = iota + 1
+	sdfMatCeiling
+	sdfMatWall
+	sdfMatEdge
+	sdfMatPortal
+	sdfMatAccent
+)
+
+var sdfVisualNames = []string{"ASCII Clean", "ASCII Shaded", "ASCII Dense"}
 
 type sdfWorldState struct {
 	active    bool
@@ -21,35 +51,9 @@ type sdfWorldState struct {
 	walkAmp   float64
 	portalX   float64
 	portalZ   float64
-	world     level0gen.World
-	ceil      []float32
-	wallTop   []float32
-	wallThick []float32
-	baseCeil  float64
 }
 
 var sdfWorld sdfWorldState
-
-const (
-	sdfViewMono = iota
-	sdfViewColor
-	sdfViewCharColor
-)
-
-var sdfVisualNames = []string{"Monochrome ASCII", "Color", "ASCII + color"}
-
-const (
-	sdfEyeHeight   = 1.62
-	sdfBodyRadius  = 0.26
-	sdfMoveStep    = 0.36
-	sdfGlideMove   = 3.1
-	sdfTurnStep    = 0.15
-	sdfGlideTurn   = 2.2
-	sdfLookStep    = 0.07
-	sdfGlideLook   = 1.1
-	sdfGlideWindow = 250 * time.Millisecond
-	sdfLevelSalt   = 0x4f1bbcdcbfa54001
-)
 
 func sdfVisualName(v int) string {
 	if v >= 0 && v < len(sdfVisualNames) {
@@ -65,12 +69,30 @@ func startInfiniteSDF(visual int) {
 	sdfWorld.visual = visual
 	resetSDFLevel()
 	closeMenu()
-	setStatus(fmt.Sprintf("Infinite mode: sector %d, %s", sdfWorld.level+1, sdfVisualName(visual)))
+	setStatus(fmt.Sprintf("Endless SDF: sector %d, %s / theme %s", sdfWorld.level+1, sdfVisualName(visual), activeTheme().ID))
 }
 
 func resetSDFLevel() {
 	sdfWorld.levelSeed = sdfWorld.seed ^ (int64(sdfWorld.level)+1)*sdfLevelSalt
-	buildSDFLevel()
+	// Pick the clearest point near the starting cell so a landmark never spawns
+	// directly in the player's face.
+	bestClear, sx, sz := -1.0, sdfCellSize*0.5, sdfCellSize*0.5
+	for dz := -2.0; dz <= 2.0; dz += 0.5 {
+		for dx := -2.0; dx <= 2.0; dx += 0.5 {
+			x, z := sdfCellSize*0.5+dx, sdfCellSize*0.5+dz
+			d, _ := sdfMap(x, sdfEyeHeight*0.5, z, sdfWorld.levelSeed)
+			if d > bestClear {
+				bestClear, sx, sz = d, x, z
+			}
+		}
+	}
+	sdfWorld.x, sdfWorld.z = sx, sz
+	sdfWorld.yaw, sdfWorld.pitch, sdfWorld.phase, sdfWorld.walkAmp = 0, 0, 0, 0
+	// Portal sits a few cells away in a deterministic direction.
+	px := 3 + int(sdfHash(sdfWorld.levelSeed, 1, 1, 33)%4)
+	pz := 2 + int(sdfHash(sdfWorld.levelSeed, 2, 1, 33)%4)
+	sdfWorld.portalX = float64(px)*sdfCellSize + sdfCellSize*0.5
+	sdfWorld.portalZ = float64(pz)*sdfCellSize + sdfCellSize*0.5
 	heldMu.Lock()
 	for k := range pressCount {
 		seenPress[k] = pressCount[k]
@@ -81,22 +103,18 @@ func resetSDFLevel() {
 func advanceSDFLevel() {
 	sdfWorld.level++
 	resetSDFLevel()
-	setStatus(fmt.Sprintf("Sector %d", sdfWorld.level+1))
+	setStatus(fmt.Sprintf("SDF Sector %d", sdfWorld.level+1))
 }
 
 func exitInfiniteSDF() {
 	sdfWorld.active = false
-	sdfWorld.world = level0gen.World{}
-	sdfWorld.ceil = nil
-	sdfWorld.wallTop = nil
-	sdfWorld.wallThick = nil
 	closeMenu()
-	setStatus("Classic world")
+	setStatus("DDA maze world")
 }
 
 func cycleSDFVisual() {
 	sdfWorld.visual = (sdfWorld.visual + 1) % len(sdfVisualNames)
-	setStatus("Infinite view: " + sdfVisualName(sdfWorld.visual))
+	setStatus("Endless view: " + sdfVisualName(sdfWorld.visual))
 }
 
 func sdfHash(seed int64, a, b int, kind uint64) uint64 {
@@ -111,112 +129,114 @@ func sdfHash(seed int64, a, b int, kind uint64) uint64 {
 
 func sdfUnit(h uint64) float64 { return float64(h&0xffffff) / float64(1<<24) }
 
-func buildSDFLevel() {
-	cfg := level0gen.DefaultGenConfig(sdfWorld.levelSeed)
-	cfg.Width, cfg.Height = 80, 80
-	cfg.Fill = 0.56
-	cfg.Rooms, cfg.RoomMin, cfg.RoomMax = 6, 6, 20
-	cfg.PillarRooms, cfg.PillarMin, cfg.PillarMax, cfg.PillarSpace = 5, 12, 26, 4
-	cfg.PolyRooms, cfg.PolyMin, cfg.PolyMax = 5, 4, 12
-	cfg.Walkers, cfg.WalkerSteps, cfg.WalkerRadius = 12, 700, 2
-	cfg.WalkerTurn, cfg.WalkerBranch = 0.72, 0.025
-	world := level0gen.GenerateWorld(cfg)
-	sdfWorld.world = world
-	sdfWorld.baseCeil = 3.05 + 0.35*sdfUnit(sdfHash(sdfWorld.levelSeed, 1, 2, 71))
-	sx, sy := world.FindSpawn()
-	sdfWorld.x, sdfWorld.z = float64(sx)+0.5, float64(sy)+0.5
-	sdfWorld.yaw, sdfWorld.pitch, sdfWorld.phase, sdfWorld.walkAmp = 0, 0, 0, 0
-	n := world.Width * world.Height
-	sdfWorld.ceil = make([]float32, n)
-	sdfWorld.wallTop = make([]float32, n)
-	sdfWorld.wallThick = make([]float32, n)
-	for y := 0; y < world.Height; y++ {
-		for x := 0; x < world.Width; x++ {
-			i := y*world.Width + x
-			h := sdfHash(sdfWorld.levelSeed, x, y, 91)
-			kind := world.KindAt(x, y)
-			ceil := sdfWorld.baseCeil
-			switch kind {
-			case level0gen.KindCorridor:
-				ceil = sdfWorld.baseCeil - 0.18
-			case level0gen.KindRoom:
-				ceil = sdfWorld.baseCeil + 0.25
-			case level0gen.KindPoly:
-				ceil = sdfWorld.baseCeil + 0.42
-			case level0gen.KindHall:
-				ceil = sdfWorld.baseCeil + 0.72
-			}
-			ceil += (sdfUnit(h>>8) - 0.5) * 0.18
-			sdfWorld.ceil[i] = float32(ceil)
-			sdfWorld.wallThick[i] = float32(0.15 + 0.3*sdfUnit(h>>16))
-		}
-	}
-	for y := 0; y < world.Height; y++ {
-		for x := 0; x < world.Width; x++ {
-			if world.At(x, y) != level0gen.CellWall {
-				continue
-			}
-			i := y*world.Width + x
-			top := sdfWorld.baseCeil
-			for dy := -1; dy <= 1; dy++ {
-				for dx := -1; dx <= 1; dx++ {
-					if world.At(x+dx, y+dy) == level0gen.CellFloor {
-						j := (y+dy)*world.Width + x + dx
-						if j >= 0 && j < len(sdfWorld.ceil) && float64(sdfWorld.ceil[j]) > top {
-							top = float64(sdfWorld.ceil[j])
-						}
-					}
-				}
-			}
-			h := sdfHash(sdfWorld.levelSeed, x, y, 97)
-			if sdfUnit(h) < 0.12 {
-				top *= 0.62
-			} else {
-				top += 0.08 + 0.18*sdfUnit(h>>8)
-			}
-			sdfWorld.wallTop[i] = float32(top)
-		}
-	}
-	sdfWorld.portalX, sdfWorld.portalZ = sdfFindPortal(world, sx, sy)
+func sdfSphere(px, py, pz, cx, cy, cz, r float64) float64 {
+	return math.Hypot(math.Hypot(px-cx, py-cy), pz-cz) - r
 }
 
-func sdfFindPortal(world level0gen.World, sx, sy int) (float64, float64) {
-	bestX, bestY := sx, sy
-	bestDist := -1.0
-	for y := 2; y < world.Height-2; y++ {
-		for x := 2; x < world.Width-2; x++ {
-			if world.At(x, y) != level0gen.CellFloor {
-				continue
-			}
-			if world.At(x+1, y) != level0gen.CellFloor || world.At(x-1, y) != level0gen.CellFloor ||
-				world.At(x, y+1) != level0gen.CellFloor || world.At(x, y-1) != level0gen.CellFloor {
-				continue
-			}
-			d := math.Abs(float64(x-sx)) + math.Abs(float64(y-sy))
-			if d > 14 && d > bestDist {
-				bestDist, bestX, bestY = d, x, y
-			}
-		}
-	}
-	return float64(bestX) + 0.5, float64(bestY) + 0.5
+func sdfBox(px, py, pz, cx, cy, cz, hx, hy, hz float64) float64 {
+	dx := math.Abs(px-cx) - hx
+	dy := math.Abs(py-cy) - hy
+	dz := math.Abs(pz-cz) - hz
+	ox, oy, oz := math.Max(dx, 0), math.Max(dy, 0), math.Max(dz, 0)
+	return math.Hypot(ox, math.Hypot(oy, oz)) + math.Min(math.Max(dx, math.Max(dy, dz)), 0)
 }
 
-func sdfIndexAt(x, y int) int {
-	if x < 0 || y < 0 || x >= sdfWorld.world.Width || y >= sdfWorld.world.Height {
-		return -1
+func sdfTorus(px, py, pz, cx, cy, cz, major, minor float64) float64 {
+	q := math.Hypot(px-cx, pz-cz) - major
+	return math.Hypot(q, py-cy) - minor
+}
+
+// sdfMap returns the signed distance to the infinite 3D structure and a material id.
+func sdfMap(x, y, z float64, seed int64) (float64, int) {
+	cx := math.Floor(x / sdfCellSize)
+	cz := math.Floor(z / sdfCellSize)
+	h := sdfHash(seed, int(cx), int(cz), 91)
+	ceilH := 3.4 + 0.5*sdfUnit(h)
+	variant := sdfUnit(h >> 8)
+
+	// Floor and ceiling planes.
+	df, dc := y, ceilH-y
+	dist, mat := df, sdfMatFloor
+	if dc < df {
+		dist, mat = dc, sdfMatCeiling
 	}
-	return y*sdfWorld.world.Width + x
+
+	// Landmarks sit off the central aisle so corridors stay traversable and
+	// the player can read depth instead of spawning inside a solid shape.
+	ox := cx*sdfCellSize + sdfCellSize*(0.24+0.52*sdfUnit(h>>16))
+	oz := cz*sdfCellSize + sdfCellSize*(0.24+0.52*sdfUnit(h>>24))
+
+	// Boundary ribs with wide openings so every cell connects to its neighbors.
+	openY := 2.35
+	ribX := sdfBox(x, y-openY*0.5, z, (cx+1.0)*sdfCellSize, openY*0.5, cz*sdfCellSize, 0.22, openY*0.5, 1.05)
+	ribZ := sdfBox(x, y-openY*0.5, z, cx*sdfCellSize, openY*0.5, (cz+1.0)*sdfCellSize, 1.05, openY*0.5, 0.22)
+	// Lintel above the doorway.
+	lintel := sdfBox(x, y-(openY+0.35), z, (cx+1.0)*sdfCellSize, openY+0.35, cz*sdfCellSize, 0.22, 0.35, 1.05)
+	lintel2 := sdfBox(x, y-(openY+0.35), z, cx*sdfCellSize, openY+0.35, (cz+1.0)*sdfCellSize, 1.05, 0.35, 0.22)
+	for _, d := range []float64{ribX, ribZ, lintel, lintel2} {
+		if d < dist {
+			dist, mat = d, sdfMatEdge
+		}
+	}
+
+	// Per-cell 3D landmark (true volume, not a 2D grid cell).
+	var landmark float64
+	switch {
+	case variant < 0.20: // twin fluted columns + floating orb
+		pillarD := math.Min(
+			sdfSphere(x, y, z, ox, 1.5, oz, 0.34),
+			sdfSphere(x, y, z, ox+0.8, 1.5, oz-0.4, 0.30),
+		)
+		orb := sdfSphere(x, y, z, ox, ceilH*0.66, oz, 0.5)
+		landmark = math.Min(pillarD, orb)
+	case variant < 0.40: // upright ring arch
+		landmark = sdfTorus(x, y, z, ox, 1.35, oz, 0.95, 0.16)
+	case variant < 0.60: // stepped pyramid hanging from the ceiling
+		py := ceilH - 1.0
+		step1 := sdfBox(x, y, z, ox, py, oz, 1.1, 0.16, 1.1)
+		step2 := sdfBox(x, y, z, ox, py-0.32, oz, 0.75, 0.16, 0.75)
+		step3 := sdfBox(x, y, z, ox, py-0.64, oz, 0.4, 0.16, 0.4)
+		landmark = math.Min(step1, math.Min(step2, step3))
+	case variant < 0.80: // twin monoliths with a gap
+		m1 := sdfBox(x, y, z, ox, 1.1, oz, 0.24, 1.1, 0.55)
+		m2 := sdfBox(x, y, z, ox+0.85, 1.1, oz-0.35, 0.24, 1.1, 0.55)
+		landmark = math.Min(m1, m2)
+	default: // suspended hollow cube frame
+		outer := sdfBox(x, y, z, ox, ceilH*0.58, oz, 0.68, 0.68, 0.68)
+		inner := sdfBox(x, y, z, ox, ceilH*0.58, oz, 0.52, 0.52, 0.52)
+		landmark = math.Max(outer, -inner)
+	}
+	if landmark < dist {
+		dist, mat = landmark, sdfMatAccent
+	}
+
+	// Portal ring: vertical luminous torus leading to the next sector.
+	portal := sdfTorus(x, y, z, sdfWorld.portalX, 1.45, sdfWorld.portalZ, 0.85, 0.14)
+	if portal < dist {
+		dist, mat = portal, sdfMatPortal
+	}
+	return dist, mat
+}
+
+func sdfNormal(x, y, z float64, seed int64) (float64, float64, float64) {
+	e := 0.02
+	d1, _ := sdfMap(x+e, y, z, seed)
+	d2, _ := sdfMap(x-e, y, z, seed)
+	d3, _ := sdfMap(x, y+e, z, seed)
+	d4, _ := sdfMap(x, y-e, z, seed)
+	d5, _ := sdfMap(x, y, z+e, seed)
+	d6, _ := sdfMap(x, y, z-e, seed)
+	nx, ny, nz := d1-d2, d3-d4, d5-d6
+	l := math.Hypot(nx, math.Hypot(ny, nz))
+	if l < 1e-6 {
+		return 0, 1, 0
+	}
+	return nx / l, ny / l, nz / l
 }
 
 func sdfCanStand(x, z float64) bool {
-	w := sdfWorld.world
-	for _, p := range [][2]float64{{0, 0}, {sdfBodyRadius, 0}, {-sdfBodyRadius, 0}, {0, sdfBodyRadius}, {0, -sdfBodyRadius}} {
-		cx, cz := int(math.Floor(x+p[0])), int(math.Floor(z+p[1]))
-		if w.At(cx, cz) == level0gen.CellWall {
-			return false
-		}
-	}
-	return true
+	d, _ := sdfMap(x, sdfEyeHeight*0.5, z, sdfWorld.levelSeed)
+	return d > sdfBodyRadius
 }
 
 func updateSDFPlayer(dt float64) {
@@ -283,263 +303,113 @@ func updateSDFPlayer(dt float64) {
 	} else {
 		sdfWorld.walkAmp = math.Max(0, sdfWorld.walkAmp-dt*3)
 	}
-	if math.Hypot(sdfWorld.x-sdfWorld.portalX, sdfWorld.z-sdfWorld.portalZ) < 0.85 {
+	if math.Hypot(sdfWorld.x-sdfWorld.portalX, sdfWorld.z-sdfWorld.portalZ) < 1.1 {
 		advanceSDFLevel()
 	}
 }
 
-func sdfShade(c uint32, k float64) uint32 {
-	k = clampF(k, 0, 1)
-	r := uint32(float64(c>>16&0xff) * k)
-	g := uint32(float64(c>>8&0xff) * k)
-	b := uint32(float64(c&0xff) * k)
-	return r<<16 | g<<8 | b
-}
-
-func sdfRune(k float64) rune {
-	const ramp = " .:-=+*#%"
+func sdfRamp(k float64, dense bool) rune {
+	ramp := " .:-=+*#%@"
+	if dense {
+		ramp = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
+	}
 	idx := int(clampF(k*float64(len(ramp)-1), 0, float64(len(ramp)-1)))
 	return rune(ramp[idx])
 }
 
 func sdfHUD(w, h int) {
-	text := fmt.Sprintf(" SECTOR %d  %s  V:view  ESC:pause ", sdfWorld.level+1, sdfVisualName(sdfWorld.visual))
+	for x := 0; x < w; x++ {
+		rows[h-1][x] = ' '
+		colorRows[h-1][x] = 0
+	}
+	text := fmt.Sprintf(" SDF SECTOR %d  %s  THEME:%s  V:view  ESC:pause ",
+		sdfWorld.level+1, sdfVisualName(sdfWorld.visual), activeTheme().ID)
 	for i, r := range text {
 		if i >= w {
 			break
 		}
 		rows[h-1][i] = r
-		colorRows[h-1][i] = 0
-	}
-}
-
-func sdfFloorRune(kind uint8, t float64) rune {
-	switch kind {
-	case level0gen.KindHall:
-		if t < 0.22 {
-			return ','
-		}
-		if t < 0.58 {
-			return ':'
-		}
-		return '-'
-	case level0gen.KindRoom:
-		if t < 0.18 {
-			return ','
-		}
-		if t < 0.52 {
-			return '.'
-		}
-		return ':'
-	default:
-		if t < 0.2 {
-			return ','
-		}
-		if t < 0.56 {
-			return '.'
-		}
-		return ':'
 	}
 }
 
 func renderInfiniteSDF(w, h int) {
-	world := sdfWorld.world
-	if world.Width <= 0 || world.Height <= 0 {
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				rows[y][x] = ' '
-				colorRows[y][x] = 0
-			}
-		}
-		sdfHUD(w, h)
-		return
-	}
-	dirX, dirZ := math.Sin(sdfWorld.yaw), math.Cos(sdfWorld.yaw)
-	planeX, planeZ := math.Cos(sdfWorld.yaw)*planeScale, -math.Sin(sdfWorld.yaw)*planeScale
-	bob := math.Sin(sdfWorld.phase) * 0.035 * sdfWorld.walkAmp
-	posY := sdfEyeHeight + bob
-	horizon := h/2 + int(float64(h)*sdfWorld.pitch*0.35)
-	focal := float64(h) / 3.1
-	light := sdfVecLite{-0.45, 0.86, 0.28}
-	ln := math.Sqrt(light.x*light.x + light.y*light.y + light.z*light.z)
-	light.x, light.y, light.z = light.x/ln, light.y/ln, light.z/ln
+	th := activeTheme()
+	fgMode := th.FGMode && !th.Mono
 	step := 1
-	if w > 150 || h > 48 {
+	if w > 120 || h > 42 {
 		step = 2
 	}
+	bob := math.Sin(sdfWorld.phase) * 0.035 * sdfWorld.walkAmp
+	posY := sdfEyeHeight + bob
+	dirX, dirZ := math.Sin(sdfWorld.yaw), math.Cos(sdfWorld.yaw)
+	seed := sdfWorld.levelSeed
+	dense := sdfWorld.visual == 2
+	shaded := sdfWorld.visual >= 1
 
 	for x := 0; x < w; x += step {
 		cameraX := (2.0*float64(x)/float64(w) - 1.0) * settings.FOV
-		rdx, rdz := dirX+planeX*cameraX, dirZ+planeZ*cameraX
-		mapX, mapZ := int(sdfWorld.x), int(sdfWorld.z)
-		var deltaX, deltaZ float64 = 1e30, 1e30
-		if rdx != 0 {
-			deltaX = math.Abs(1 / rdx)
-		}
-		if rdz != 0 {
-			deltaZ = math.Abs(1 / rdz)
-		}
-		var stepX, stepZ int
-		var sideX, sideZ float64
-		if rdx < 0 {
-			stepX, sideX = -1, (sdfWorld.x-float64(mapX))*deltaX
-		} else {
-			stepX, sideX = 1, (float64(mapX)+1-sdfWorld.x)*deltaX
-		}
-		if rdz < 0 {
-			stepZ, sideZ = -1, (sdfWorld.z-float64(mapZ))*deltaZ
-		} else {
-			stepZ, sideZ = 1, (float64(mapZ)+1-sdfWorld.z)*deltaZ
-		}
-		side := 0
-		hit := false
-		prevX, prevZ := mapX, mapZ
-		for i := 0; i < 128; i++ {
-			prevX, prevZ = mapX, mapZ
-			if sideX < sideZ {
-				sideX += deltaX
-				mapX += stepX
-				side = 0
-			} else {
-				sideZ += deltaZ
-				mapZ += stepZ
-				side = 1
-			}
-			if mapX < 0 || mapZ < 0 || mapX >= world.Width || mapZ >= world.Height {
-				break
-			}
-			if world.At(mapX, mapZ) == level0gen.CellWall {
-				hit = true
-				break
-			}
-		}
-		var perp float64
-		var wallX float64
-		var idx, prevIdx int
-		if hit {
-			perp = sideX - deltaX
-			if side == 1 {
-				perp = sideZ - deltaZ
-			}
-			if perp <= 0.001 {
-				perp = 0.001
-			}
-			if side == 0 {
-				wallX = sdfWorld.z + perp*rdz
-			} else {
-				wallX = sdfWorld.x + perp*rdx
-			}
-			wallX -= math.Floor(wallX)
-			idx = sdfIndexAt(mapX, mapZ)
-			prevIdx = sdfIndexAt(prevX, prevZ)
-		}
-		var wallTop, wallThick, ceilH float64 = sdfWorld.baseCeil + 0.4, 0.25, sdfWorld.baseCeil
-		if idx >= 0 {
-			wallTop = float64(sdfWorld.wallTop[idx])
-			wallThick = float64(sdfWorld.wallThick[idx])
-		}
-		if prevIdx >= 0 {
-			ceilH = float64(sdfWorld.ceil[prevIdx])
-		}
-
-		topY := horizon - int((wallTop-posY)*focal/math.Max(perp, 0.001))
-		botY := horizon + int(posY*focal/math.Max(perp, 0.001))
-		if hit {
-			if topY < 0 {
-				topY = 0
-			}
-			if botY >= h {
-				botY = h - 1
-			}
-		} else {
-			topY, botY = h, -1
-		}
-		edgeWidth := clampF(wallThick*0.55, 0.08, 0.26)
+		planeX, planeZ := math.Cos(sdfWorld.yaw)*planeScale, -math.Sin(sdfWorld.yaw)*planeScale
+		rdx := dirX + planeX*cameraX
+		rdz := dirZ + planeZ*cameraX
+		baseY := math.Tan(sdfWorld.pitch * 0.55)
 
 		for sx := 0; sx < step && x+sx < w; sx++ {
 			col := x + sx
-			for y := 0; y < h; y++ {
+			for y := 0; y < h-1; y++ {
 				ch := ' '
-				colr := uint32(0)
-				if hit && y >= topY && y <= botY {
-					edge := wallX
-					if edge > 0.5 {
-						edge = 1 - edge
-					}
-					diff := math.Abs(-light.x*rdx - light.z*rdz)
-					shade := 0.3 + 0.7*diff
-					if side == 1 {
-						shade *= 0.78
-					}
-					shade /= 1 + perp*0.035
-					if edge < edgeWidth || y <= topY+1 || y >= botY-1 {
-						shade *= 0.72
-					}
-					if sdfWorld.visual == sdfViewMono {
-						if edge < edgeWidth {
-							ch = '|'
-						} else if y <= topY+1 || y >= botY-1 {
-							ch = '='
-						} else {
-							ch = sdfRune(shade)
+				var colr uint32
+				// Vertical offset per scanline keeps the scene centered on horizon.
+				v := (1.0 - 2.0*float64(y)/float64(h)) * 0.42
+				ldy := baseY + v
+				ll := math.Hypot(rdx, math.Hypot(ldy, rdz))
+				lx, ly, lz := rdx/ll, ldy/ll, rdz/ll
+				dt, mt, ok := sdfMarch(sdfWorld.x, posY, sdfWorld.z, lx, ly, lz, seed)
+				if ok {
+					px, py, pz := sdfWorld.x+lx*dt, posY+ly*dt, sdfWorld.z+lz*dt
+					nx, ny, nz := sdfNormal(px, py, pz, seed)
+					light := clampF(0.28+0.72*math.Max(0, -0.45*nx+0.86*ny-0.25*nz), 0.12, 1.0)
+					shade := light / (1 + dt*0.045)
+					switch mt {
+					case sdfMatFloor:
+						if shaded {
+							k := clampF(shade*0.75, 0, 1)
+							ch = sdfRamp(k, dense)
+							ch = floorGlyphFromRamp(th, k, ch)
+						} else if len(th.Floor) > 0 {
+							k := clampF((1-dt/sdfMaxDist)*2.2, 0, 1)
+							ch = th.Floor[int(k*float64(len(th.Floor)-1))]
 						}
-					} else {
-						base := uint32(0xb8ad8c)
-						if edge < edgeWidth {
-							base = 0x6f6859
+						if fgMode {
+							colr = themeColor(sdfBase(th.FloorRGB), clampF(shade*0.8, 0, 1))
 						}
-						if y <= topY+1 || y >= botY-1 {
-							base = 0xd0c8a8
+					case sdfMatCeiling:
+						if th.Ceiling != ' ' && dt < 18 && sdfUnit(sdfHash(seed, int(math.Floor(px)), int(math.Floor(pz)), 71)) > 0.94 {
+							ch = th.Ceiling
+						} else if shaded {
+							ch = sdfRamp(clampF(shade*0.5, 0, 1), dense)
 						}
-						if sdfWorld.visual == sdfViewCharColor {
-							ch = sdfRune(shade)
-							shade *= 0.55
+						if fgMode {
+							colr = themeColor(sdfBase(th.CeilRGB), clampF(shade*0.7, 0, 1))
 						}
-						colr = sdfShade(base, shade)
-					}
-				} else if y < horizon {
-					p := math.Max(1, float64(horizon-y))
-					dist := (ceilH - posY) * focal / p
-					wx, wz := sdfWorld.x+rdx*dist, sdfWorld.z+rdz*dist
-					cx, cz := int(math.Floor(wx)), int(math.Floor(wz))
-					idx = sdfIndexAt(cx, cz)
-					lightOn := ceilingLightAt(wx, wz, sdfWorld.seed)
-					if lightOn {
-						ch = ceilingLightRune(wx, wz, sdfWorld.seed)
-					}
-					if sdfWorld.visual == sdfViewMono {
-						if !lightOn {
-							ch = ' '
+					case sdfMatPortal:
+						ch = th.Core
+						if fgMode {
+							colr = themeColor(sdfBase(th.SpecialRGB), 1.0)
 						}
-					} else {
-						k := 0.2 + 0.35/(1+dist*0.05)
-						if lightOn {
-							k = 0.95
+					case sdfMatEdge:
+						ch = sdfGlyph(th, mt, shade, dt, ny, shaded, dense)
+						if fgMode {
+							colr = themeColor(sdfBase(th.EdgeRGB), shade)
 						}
-						if sdfWorld.visual == sdfViewCharColor && lightOn {
-							k *= 0.6
+					case sdfMatAccent:
+						ch = sdfGlyph(th, mt, shade, dt, ny, shaded, dense)
+						if fgMode {
+							colr = themeColor(sdfBase(th.AccentRGB), shade)
 						}
-						colr = sdfShade(0x9a927e, k)
-					}
-					_ = idx
-				} else {
-					p := math.Max(1, float64(y-horizon))
-					dist := posY * focal / p
-					wx, wz := sdfWorld.x+rdx*dist, sdfWorld.z+rdz*dist
-					cx, cz := int(math.Floor(wx)), int(math.Floor(wz))
-					idx = sdfIndexAt(cx, cz)
-					kind := uint8(level0gen.KindCorridor)
-					if idx >= 0 {
-						kind = world.KindAt(cx, cz)
-					}
-					t := clampF(dist/24, 0, 1)
-					if sdfWorld.visual == sdfViewMono {
-						ch = sdfFloorRune(kind, t)
-					} else {
-						colr = sdfShade(0x7d735f, 0.22+0.4*(1-t))
-						if sdfWorld.visual == sdfViewCharColor {
-							ch = sdfFloorRune(kind, t)
-							colr = sdfShade(0x7d735f, 0.16+0.25*(1-t))
+					default:
+						ch = sdfRamp(clampF(shade, 0, 1), dense)
+						if fgMode {
+							colr = themeColor(sdfBase(th.WallRGB), shade)
 						}
 					}
 				}
@@ -548,68 +418,45 @@ func renderInfiniteSDF(w, h int) {
 			}
 		}
 	}
-	sdfDrawPortal(w, h)
 	sdfHUD(w, h)
 }
 
-type sdfVecLite struct{ x, y, z float64 }
+func sdfMarch(ox, oy, oz, dx, dy, dz float64, seed int64) (float64, int, bool) {
+	var t float64
+	for t < sdfMaxDist {
+		d, m := sdfMap(ox+dx*t, oy+dy*t, oz+dz*t, seed)
+		if d < sdfEps {
+			return t, m, true
+		}
+		t += math.Max(d*0.85, 0.02)
+	}
+	return 0, 0, false
+}
 
-func sdfDrawPortal(w, h int) {
-	dx := sdfWorld.portalX - sdfWorld.x
-	dz := sdfWorld.portalZ - sdfWorld.z
-	dist := math.Hypot(dx, dz)
-	if dist < 0.4 || dist > 28 {
-		return
+func sdfGlyph(th theme, mt int, shade, dt, ny float64, shaded, dense bool) rune {
+	if shaded {
+		return sdfRamp(clampF(shade, 0, 1), dense)
 	}
-	angle := math.Atan2(dx, dz) - sdfWorld.yaw
-	for angle > math.Pi {
-		angle -= 2 * math.Pi
-	}
-	for angle < -math.Pi {
-		angle += 2 * math.Pi
-	}
-	cameraX := math.Tan(angle) / planeScale
-	screenX := int((cameraX/settings.FOV + 1) * 0.5 * float64(w))
-	if screenX < 0 || screenX >= w || math.Abs(angle) > 0.9*settings.FOV {
-		return
-	}
-	height := int((2.2 * float64(h)) / (3.1 * dist))
-	width := int(float64(height) * 0.55)
-	if height < 3 {
-		height = 3
-	}
-	if width < 1 {
-		width = 1
-	}
-	centerY := h/2 + int(float64(h)*sdfWorld.pitch*0.35) - int((0.25*float64(h))/(3.1*dist))
-	top := centerY - height/2
-	bottom := centerY + height/2
-	if top < 0 {
-		top = 0
-	}
-	if bottom >= h {
-		bottom = h - 1
-	}
-	for y := top; y <= bottom; y++ {
-		for x := screenX - width; x <= screenX+width; x++ {
-			if x < 0 || x >= w {
-				continue
+	// Clean mode: depth-banded ASCII with structural cues on nearby surfaces.
+	if dt < 5.5 {
+		switch mt {
+		case sdfMatEdge:
+			if math.Abs(ny) > 0.6 {
+				return th.Wall[1]
 			}
-			border := y == top || y == bottom || x == screenX-width || x == screenX+width
-			if sdfWorld.visual == sdfViewMono {
-				if border {
-					rows[y][x] = '@'
-					colorRows[y][x] = 0
-				}
-				continue
-			}
-			rows[y][x] = ' '
-			if sdfWorld.visual == sdfViewCharColor {
-				rows[y][x] = '@'
-				colorRows[y][x] = sdfShade(0xd8c35b, 0.35)
-			} else {
-				colorRows[y][x] = sdfShade(0xd8c35b, 0.85)
+			return th.Wall[0]
+		case sdfMatAccent:
+			if dt < 2.5 {
+				return th.Wall[4]
 			}
 		}
 	}
+	return sdfRamp(clampF(shade, 0, 1), false)
+}
+
+func floorGlyphFromRamp(th theme, k float64, fallback rune) rune {
+	if len(th.Floor) == 0 {
+		return fallback
+	}
+	return th.Floor[int(clampF(k, 0, 0.999)*float64(len(th.Floor)))]
 }

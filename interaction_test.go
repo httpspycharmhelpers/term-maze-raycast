@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestKey5OpensFullscreenWallMedia(t *testing.T) {
 	snap := snapshotWorldTest()
@@ -27,6 +30,42 @@ func TestKey5OpensFullscreenWallMedia(t *testing.T) {
 	}
 	if !exitFullscreenMedia() || fullscreenMediaOn {
 		t.Fatal("ESC exit helper did not close fullscreen media")
+	}
+}
+
+func TestKey5OpensDoorWithStoryPatchInstalled(t *testing.T) {
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+	oldRules := modInteractRules
+	oldImages, oldVideos := wallImages, videos
+	oldFullscreen := fullscreenMediaOn
+	defer func() {
+		modInteractRules = oldRules
+		wallImages, videos = oldImages, oldVideos
+		fullscreenMediaOn = oldFullscreen
+	}()
+
+	// story_patch registers a custom interact rule at priority 30.
+	applyModInteractRule(&modInteractRule{
+		ID: "story_patch", Priority: 30, Target: "custom",
+		Action: "src/fragment.sh", Hint: "Chronicle fragment:",
+	})
+	initWorld(20, 1, 7)
+	player.x, player.y, player.angle = 5.5, 5.5, math.Pi/2
+	wallImages, videos, fullscreenMediaOn = nil, nil, false
+	doors = append(doors, Door{X: 6, Y: 5})
+	syncDoors()
+	if i := doorIdxAt(6, 5); i < 0 || doors[i].Open {
+		t.Fatalf("door not placed closed: %+v", doors)
+	}
+
+	interactKey5()
+	if i := doorIdxAt(6, 5); i < 0 || !doors[i].Open {
+		t.Fatalf("key 5 did not open door with story_patch installed: %+v", doors)
+	}
+	interactKey5()
+	if i := doorIdxAt(6, 5); i < 0 || doors[i].Open {
+		t.Fatalf("key 5 did not close door: %+v", doors)
 	}
 }
 

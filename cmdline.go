@@ -109,33 +109,35 @@ func parse(line string) ([]pipeline, error) {
 		return nil, err
 	}
 	var pipes []pipeline
-	curOp := opStart
 	var curCmd []string
-	var curPipe []string
+	var curPipe [][]string
+	pipeOpen := false
+	pendingOp := opStart
 	finalizeCmd := func() {
 		if len(curCmd) > 0 {
-			curPipe = append(curPipe, strings.Join(curCmd, "\x00"))
+			curPipe = append(curPipe, append([]string{}, curCmd...))
 			curCmd = curCmd[:0]
+			pipeOpen = false
 		}
 	}
-	finalizePipe := func(op opType) error {
+	// pendingOp is the operator linking the previous pipeline to this one.
+	finalizePipe := func() error {
 		finalizeCmd()
+		if pipeOpen {
+			return fmt.Errorf("syntax error: missing command after |")
+		}
 		if len(curPipe) == 0 {
-			return fmt.Errorf("syntax error: missing command after operator")
+			return fmt.Errorf("syntax error: missing command before operator")
 		}
-		cmds := make([][]string, len(curPipe))
-		for i, c := range curPipe {
-			parts := strings.Split(c, "\x00")
-			cmds[i] = parts
-		}
-		pipes = append(pipes, pipeline{op: curOp, cmds: cmds})
-		curPipe = curPipe[:0]
-		curOp = op
+		pipes = append(pipes, pipeline{op: pendingOp, cmds: curPipe})
+		curPipe = nil
+		pendingOp = opStart
 		return nil
 	}
 	for _, t := range toks {
 		if t.word {
 			curCmd = append(curCmd, t.val)
+			pipeOpen = false
 			continue
 		}
 		switch t.val {
@@ -144,20 +146,26 @@ func parse(line string) ([]pipeline, error) {
 			if len(curPipe) == 0 {
 				return nil, fmt.Errorf("syntax error: missing command before |")
 			}
+			pipeOpen = true
 		case "&&", "||", ";":
-			if err := finalizePipe(opSemi); err != nil {
+			if pipeOpen {
+				return nil, fmt.Errorf("syntax error: missing command after |")
+			}
+			op := opSemi
+			if t.val == "&&" {
+				op = opAnd
+			} else if t.val == "||" {
+				op = opOr
+			}
+			if err := finalizePipe(); err != nil {
 				return nil, err
 			}
-			if t.val == "&&" {
-				pipes[len(pipes)-1].op = opAnd
-			} else if t.val == "||" {
-				pipes[len(pipes)-1].op = opOr
-			}
+			pendingOp = op
 		case "&":
 			return nil, fmt.Errorf("standalone & is not supported; use &&")
 		}
 	}
-	if err := finalizePipe(opStart); err != nil {
+	if err := finalizePipe(); err != nil {
 		return nil, err
 	}
 	return pipes, nil
@@ -180,7 +188,7 @@ func executeLine(line string) int {
 		if i > 0 {
 			op := p.op
 			if op == opAnd && exit != 0 {
-				break
+				continue
 			}
 			if op == opOr && exit == 0 {
 				continue

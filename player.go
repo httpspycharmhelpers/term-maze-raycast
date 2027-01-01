@@ -282,19 +282,11 @@ func interactKey5() {
 	if fullscreenMediaOn {
 		return
 	}
-	if x, y, ok := frontCell(); ok {
-		if enterFullscreenMedia(x, y) {
-			setStatus("Fullscreen wall media (ESC to exit)")
+	for _, rule := range allInteractRules() {
+		if rule.Run() {
 			return
 		}
 	}
-	if toggleDoorAhead() {
-		return
-	}
-	if interactEggWall() {
-		return
-	}
-	player.camHeight = clampF(player.camHeight+heightStep, -2.0, 2.0)
 }
 
 func projectionKeyBytes(char rune, key keyboard.Key) []byte {

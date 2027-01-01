@@ -29,6 +29,8 @@ type Writer struct {
 	curX    int
 	curY    int
 	scratch []byte
+	charset string
+	tint    [3]byte // non-zero blends output toward a festive theme hue
 }
 
 func newWriter(w io.Writer, mode colorMode) *Writer {
@@ -38,6 +40,51 @@ func newWriter(w io.Writer, mode colorMode) *Writer {
 		curX: -1,
 		curY: -1,
 	}
+}
+
+const (
+	charsetBlock = "block" // upper half-block + 24-bit color (default)
+	charsetASCII = "ascii" // 7-bit monochrome luminance ramp
+	charsetDense = "dense" // long 7-bit ASCII ramp, high detail
+	charsetShade = "shade" // monochrome shade blocks
+)
+
+var charsetRamps = map[string]string{
+	charsetASCII: " .:-=+*#%@",
+	charsetDense: " .'`^\",:;Il!i~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+	charsetShade: " ░▒▓█",
+}
+
+func (w *Writer) setCharset(s string) {
+	switch s {
+	case charsetASCII, charsetDense, charsetShade:
+		w.charset = s
+	default:
+		w.charset = charsetBlock
+	}
+}
+
+func (w *Writer) setTint(r, g, b byte) {
+	w.tint = [3]byte{r, g, b}
+}
+
+func (w *Writer) tintColor(c [3]byte) [3]byte {
+	if w.tint == [3]byte{} {
+		return c
+	}
+	for i := 0; i < 3; i++ {
+		v := int(c[i])*4 + int(w.tint[i])
+		c[i] = byte(v / 5)
+	}
+	return c
+}
+
+func rampRune(ramp string, lum int) byte {
+	idx := lum * len(ramp) / 256
+	if idx >= len(ramp) {
+		idx = len(ramp) - 1
+	}
+	return ramp[idx]
 }
 
 func packRGB(c [3]byte) uint32 {
@@ -122,6 +169,8 @@ func (w *Writer) Write(c *Canvas) error {
 		w.buf.WriteString("\x1b[2J\x1b[H")
 	}
 	b := w.scratch[:0]
+	ramp := charsetRamps[w.charset]
+	mono := ramp != ""
 	for row := 0; row < c.Rows; row++ {
 		for col := 0; col < c.Cols; col++ {
 			top := (row*2*c.Cols + col) * 3
@@ -129,11 +178,18 @@ func (w *Writer) Write(c *Canvas) error {
 			var fgc, bgc [3]byte
 			copy(fgc[:], c.Pix[top:top+3])
 			copy(bgc[:], c.Pix[bot:bot+3])
+			fgc, bgc = w.tintColor(fgc), w.tintColor(bgc)
 			fg := w.colorOf(fgc)
 			bg := w.colorOf(bgc)
+			if mono {
+				fg, bg = 0, 0
+			}
 
 			ci := row*c.Cols + col
-			if w.prev[ci].fg == fg && w.prev[ci].bg == bg {
+			if !mono && w.prev[ci].fg == fg && w.prev[ci].bg == bg {
+				continue
+			}
+			if mono && w.prev[ci].fg == 1 && w.prev[ci].bg == 1 {
 				continue
 			}
 			if w.curX != col || w.curY != row {
@@ -144,15 +200,28 @@ func (w *Writer) Write(c *Canvas) error {
 				b = append(b, 'H')
 				w.curX, w.curY = col, row
 			}
-			needFG := !w.haveFG || w.fg != fg
-			needBG := !w.haveBG || w.bg != bg
-			if needFG || needBG {
-				b = w.appendSGR(b, needFG, needBG, fg, bg)
-				w.fg, w.bg = fg, bg
-				w.haveFG, w.haveBG = true, true
+			if mono {
+				if w.haveFG || w.haveBG {
+					b = append(b, "\x1b[0m"...)
+					w.haveFG, w.haveBG = false, false
+				}
+				lum := (int(fgc[0])*3 + int(fgc[1])*6 + int(bgc[0]) + int(bgc[1])*2 + int(bgc[2])) / 13
+				b = append(b, rampRune(ramp, lum))
+			} else {
+				needFG := !w.haveFG || w.fg != fg
+				needBG := !w.haveBG || w.bg != bg
+				if needFG || needBG {
+					b = w.appendSGR(b, needFG, needBG, fg, bg)
+					w.fg, w.bg = fg, bg
+					w.haveFG, w.haveBG = true, true
+				}
+				b = append(b, 0xe2, 0x96, 0x80)
 			}
-			b = append(b, 0xe2, 0x96, 0x80)
-			w.prev[ci] = cell{fg, bg}
+			if mono {
+				w.prev[ci] = cell{1, 1}
+			} else {
+				w.prev[ci] = cell{fg, bg}
+			}
 			w.curX++
 			if w.curX >= c.Cols {
 				w.curX = -1

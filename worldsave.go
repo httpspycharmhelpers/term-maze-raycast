@@ -146,9 +146,10 @@ func loadWorldSave(data []byte) (string, int) {
 	if err := gob.NewDecoder(bytes.NewReader(data[22:])).Decode(&ws); err != nil {
 		return "Cannot decode RAMAP world save: " + err.Error(), 1
 	}
-	if ws.Generator == uint8(genLevel0) {
-		activeGenerator = genLevel0
-	} else {
+	switch mapGenerator(ws.Generator) {
+	case genLevel0, genRooms, genWonders, genMaze:
+		activeGenerator = mapGenerator(ws.Generator)
+	default:
 		activeGenerator = genMaze
 	}
 	worldFloors = floorSaveDataToMap(ws.Floors)

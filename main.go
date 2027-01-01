@@ -28,6 +28,8 @@ var colStart, colEnd []int
 var colWallX []float64
 var colRayX, colRayY []float64
 var colEgg []int
+var colDist []float64
+var colSide []int
 var colImg []*WallImage
 var colStair []bool
 var colStairDown []bool
@@ -38,6 +40,7 @@ var prevRows [][]rune
 var rowDirty []bool
 var colorRows, prevColorRows [][]uint32
 var frameBuf = newFrameWriter()
+var frameCapture bool
 
 func termSize() (int, int) {
 	ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ)
@@ -61,6 +64,7 @@ func main() {
 		}
 	}
 	defer restoreTermios()
+	initTheme()
 
 	interactiveCommandRunner = func(path string, args []string) error {
 		_ = keyboard.Close()
@@ -120,6 +124,16 @@ func main() {
 
 	settings.init()
 	screen.init()
+	if frameExportMode != "" {
+		if frameExportSeed != 0 {
+			initWorld(gameMap.width, floorCount, frameExportSeed)
+			if !loaded {
+				player.init(float64(gameMap.startX), float64(gameMap.startY))
+			}
+		}
+		exportFrame()
+		return
+	}
 	if !loaded {
 		player.init(float64(gameMap.startX), float64(gameMap.startY))
 	}
@@ -218,6 +232,8 @@ func ensureBuffers(w, h int) (resized bool) {
 		colRayX = make([]float64, w)
 		colRayY = make([]float64, w)
 		colEgg = make([]int, w)
+		colDist = make([]float64, w)
+		colSide = make([]int, w)
 		colImg = make([]*WallImage, w)
 		colStair = make([]bool, w)
 		colStairDown = make([]bool, w)
@@ -343,6 +359,8 @@ func render() {
 		colStart[x] = drawStart
 		colEnd[x] = drawEnd
 		colWallX[x] = wallX
+		colDist[x] = perpWallDist
+		colSide[x] = side
 		colEgg[x] = 0
 		colImg[x] = nil
 		colStair[x] = false
@@ -362,6 +380,10 @@ func render() {
 		}
 	}
 
+	th := activeTheme()
+	pal := wallGlyphs()
+	wallRamp := " .:-=+*#%@"
+	fxTick := int(time.Now().UnixNano() / 700000000)
 	for y := 0; y < h; y++ {
 		r := rows[y]
 		cr := colorRows[y]
@@ -377,14 +399,20 @@ func render() {
 				}
 				isVertical := edge < 0.08
 				isHorizontal := y == ds || y == de
-				pal := wallPalettes[wallStyle]
+				dist := colDist[x]
+				shade := clampF(1.0/(1.0+dist*0.08), 0.12, 1.0)
+				if colSide[x] == 1 {
+					shade *= 0.78
+				}
 				if im, c, ok := mediaCell(colImg[x], colEgg[x], wx, y, ds, de); ok {
 					ch = im
 					col = c
 				} else if colDoorHit[x] {
 					ch = doorTexture(edge, y, ds, de, wx)
+					col = themeColor(th.AccentRGB, shade)
 				} else if colCoreHit[x] {
 					ch = coreTexture(wx, y, ds, de)
+					col = themeColor(th.SpecialRGB, 0.65+0.35*shade)
 				} else if colStair[x] || colStairDown[x] {
 					up := colStair[x]
 					top := ds + int(float64(de-ds+1)*wx*0.55)
@@ -392,18 +420,26 @@ func render() {
 					case y < top:
 						ch = ' '
 					case y == top:
-						ch = map[bool]rune{true: '/', false: '\\'}[up]
+						if up {
+							ch = th.StairUp
+						} else {
+							ch = th.StairDown
+						}
 					default:
-						ch = '_'
+						ch = pal[1]
 					}
+					col = themeColor(th.AccentRGB, shade)
 				} else if len(modWallChars) > 0 && !isVertical && !isHorizontal {
 					ch = modWallChars[(int(wx*float64(len(modWallChars)))+y)%len(modWallChars)]
+					col = themeColor(th.WallRGB, shade)
 				} else {
 					switch {
 					case isVertical && isHorizontal:
 						ch = pal[4]
+						col = themeColor(th.EdgeRGB, shade)
 					case isVertical:
 						ch = pal[0]
+						col = themeColor(th.EdgeRGB, shade)
 					case isHorizontal:
 						switch {
 						case player.pitch > 0.05:
@@ -413,6 +449,14 @@ func render() {
 						default:
 							ch = pal[1]
 						}
+						col = themeColor(th.EdgeRGB, shade)
+					default:
+						// Solid depth shading makes the 3D volume readable.
+						if !th.Mono {
+							idx := int(clampF(shade*float64(len(wallRamp)-1), 1, float64(len(wallRamp)-1)))
+							ch = rune(wallRamp[idx])
+						}
+						col = themeColor(th.WallRGB, shade)
 					}
 				}
 			} else if y < horizon {
@@ -420,25 +464,40 @@ func render() {
 				wy := py + rowDistance(horizon-y, h)*colRayY[x]
 				if ceilingLightAt(wx, wy, gameMap.seed) {
 					ch = ceilingLightRune(wx, wy, gameMap.seed)
+					col = themeColor(th.AccentRGB, 0.9)
 				} else if modCeilingChar != 0 {
 					ch = modCeilingChar
+					col = themeColor(th.CeilRGB, 0.5)
+				} else if th.Effect == "snow" {
+					sex := int(math.Floor(wx*2)) + fxTick
+					sey := int(math.Floor(wy*2)) + fxTick/2
+					if ceilingLightHash(gameMap.seed, sex, sey, 13)%97 == 0 {
+						ch = '*'
+						col = themeColor(th.SpecialRGB, 0.95)
+					}
+				} else if th.Effect == "fireworks" && y < horizon/2 {
+					bx := int(math.Floor(wx/4)) + fxTick/3
+					by := int(math.Floor(wy/4))
+					if ceilingLightHash(gameMap.seed, bx, by, 29)%31 == 0 {
+						ch = map[uint64]rune{0: '*', 1: '+', 2: '.'}[ceilingLightHash(gameMap.seed, x, y, 31)%3]
+						col = themeColor(map[uint64]uint32{0: th.SpecialRGB, 1: th.AccentRGB, 2: th.WallRGB}[ceilingLightHash(gameMap.seed, bx, by, 37)%3], 0.95)
+					}
 				}
 			} else if y > horizon {
 				t := float64(y-horizon) / float64(max(1, h-horizon))
 				if len(modFloorChars) > 0 {
 					ch = modFloorChars[int(t*float64(len(modFloorChars)))%len(modFloorChars)]
+					col = themeColor(th.FloorRGB, 0.3+0.6*(1-t))
 					goto nextCell
 				}
-				switch {
-				case t < 0.10:
-					ch = ','
-				case t < 0.28:
-					ch = '.'
-				case t < 0.60:
-					ch = ':'
-				default:
-					ch = '-'
+				if len(th.Floor) > 0 {
+					idx := int(t * float64(len(th.Floor)))
+					if idx >= len(th.Floor) {
+						idx = len(th.Floor) - 1
+					}
+					ch = th.Floor[idx]
 				}
+				col = themeColor(th.FloorRGB, 0.25+0.65*(1-t))
 			}
 		nextCell:
 			r[x] = ch
@@ -462,6 +521,22 @@ func render() {
 }
 
 func flushFrame(w, h int, resized bool) {
+	if frameCapture {
+		return
+	}
+	th := activeTheme()
+	fgMode := th.FGMode
+	colorSeq := "\x1b[48;2;"
+	if fgMode {
+		colorSeq = "\x1b[38;2;"
+	}
+	if th.Mono {
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				colorRows[y][x] = 0
+			}
+		}
+	}
 	frameBuf = frameBuf[:0]
 	if resized {
 		frameBuf = append(frameBuf, '\x1b', '[', '2', 'J')
@@ -500,7 +575,7 @@ func flushFrame(w, h int, resized bool) {
 			c := rc[x]
 			switch {
 			case c != 0 && c != cur:
-				frameBuf = append(frameBuf, "\x1b[48;2;"...)
+				frameBuf = append(frameBuf, colorSeq...)
 				frameBuf = append(frameBuf, strconv.Itoa(int(c>>16))...)
 				frameBuf = append(frameBuf, ';')
 				frameBuf = append(frameBuf, strconv.Itoa(int(c>>8&0xff))...)
@@ -626,8 +701,12 @@ func rowDistance(p, h int) float64 {
 	return 0.5 * float64(h) / float64(p)
 }
 
-func ceilingLightHash(seed int64, tx, ty int) uint64 {
-	h := uint64(seed) ^ uint64(tx)*0x9E3779B97F4A7C15 ^ uint64(ty)*0xC2B2AE3D27D4EB4F ^ 0xD6E8FEB86659FD93
+func ceilingLightHash(seed int64, tx, ty int, kind ...uint64) uint64 {
+	mix := uint64(0xD6E8FEB86659FD93)
+	if len(kind) > 0 {
+		mix ^= kind[0] * 0xBF58476D1CE4E5B9
+	}
+	h := uint64(seed) ^ uint64(tx)*0x9E3779B97F4A7C15 ^ uint64(ty)*0xC2B2AE3D27D4EB4F ^ mix
 	h ^= h >> 30
 	h *= 0xBF58476D1CE4E5B9
 	h ^= h >> 27
@@ -668,6 +747,9 @@ func parseArgs(args []string) (size int, saveFile string) {
 	positional := 0
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if parseExportArgs(a) {
+			continue
+		}
 		switch {
 		case a == "-s" || a == "--save":
 			if i+1 < len(args) {

@@ -25,6 +25,7 @@ const (
 	menuSaveManager
 	menuSaveAction
 	menuHelp
+	menuModel
 	menuConfirm
 )
 
@@ -94,7 +95,7 @@ func menuItems() []string {
 	case menuStart:
 		return []string{"Start Game", "Infinite Mode", "New World", "Load Save", "Settings", "Mods", "Saves", "Help", "Quit"}
 	case menuInfinite:
-		return []string{"Start: Monochrome ASCII", "Start: Color", "Start: ASCII + color", "Back"}
+		return []string{"Start: ASCII Clean", "Start: ASCII Shaded", "Start: ASCII Dense", "Back"}
 	case menuPause:
 		if sdfWorld.active {
 			return []string{"Resume", "Visual: " + sdfVisualName(sdfWorld.visual), "Restart Level", "Exit to Classic World", "Quit"}
@@ -115,6 +116,7 @@ func menuItems() []string {
 			fmt.Sprintf("Wall style    : #%d", wallStyle),
 			fmt.Sprintf("UI style      : %s", activeUIStyleLabel()),
 			fmt.Sprintf("Frame limit   : %d fps", fps),
+			fmt.Sprintf("Theme         : %s", activeTheme().ID),
 			"Back",
 		}
 	case menuLoad:
@@ -171,7 +173,7 @@ func handleMenuKey(char rune, key keyboard.Key) {
 	if menu.mode == menuOff {
 		return
 	}
-	if menu.mode == menuHelp {
+	if menu.mode == menuHelp || menu.mode == menuModel {
 		menu.mode = menu.prev
 		menu.cursor = 0
 		return
@@ -218,6 +220,8 @@ func menuAdjust(dir int) {
 		} else {
 			settings.drawInterval = defaultDrawInterval()
 		}
+	case 5:
+		cycleTheme(dir)
 	}
 }
 
@@ -354,7 +358,7 @@ func menuActivate() {
 		}
 		menu.note = "Mod " + id + " toggled"
 	case menuSettings:
-		if menu.cursor == 5 {
+		if menu.cursor == 6 {
 			menuBack()
 		} else {
 			menuAdjust(+1)
@@ -432,6 +436,8 @@ func menuTitle() string {
 		return "SAVE ACTIONS"
 	case menuHelp:
 		return "HELP & CONTROLS"
+	case menuModel:
+		return "3D ASCII MODEL: " + strings.ToUpper(modelKind)
 	case menuConfirm:
 		return "QUIT GAME?"
 	}
@@ -443,13 +449,16 @@ func menuHelpLines() []string {
 		"2 / 8   forward / back",
 		"4 / 6   strafe left / right",
 		"1 / 3   turn left / right",
-		"5       toggle door ahead / raise camera",
+		"5       interact: door / ruins / mod rules / fullscreen media",
 		"0       lower camera",
 		"7 / 9   look up / down",
 		"+ / -   widen / narrow FOV",
 		"%       minimap on/off",
 		"space   jump",
-		"/       command panel",
+		"/       command panel (Tab completes commands)",
+		"/theme  mono/classic/amber/green/christmas/newyear/cyber",
+		"/model  show annotated 3D ASCII model",
+		"/map    overhead ASCII map   /seed n  fixed seed",
 		"E       search wall / take world core / talk",
 		"level   list floors, new/save/load a floor",
 		"stairs  place up/down stairs ahead",
@@ -505,8 +514,16 @@ func drawMenu(w, h int) {
 		contentW = w - 4
 	}
 	inner := []string{centerText(menuTitle(), contentW), strings.Repeat("-", contentW)}
+	if start {
+		if banner := bannerLines(w); len(banner) > 0 {
+			inner = append(append([]string{}, banner...), inner...)
+		}
+	}
 	if menu.mode == menuHelp {
 		inner = append(inner, menuHelpLines()...)
+	} else if menu.mode == menuModel {
+		inner = append(inner, modelArt[modelKind]...)
+		inner = append(inner, "", "Models: "+strings.Join(modelKinds(), " ")+"   Esc: back")
 	} else {
 		items := menuItems()
 		maxItems := h - 8

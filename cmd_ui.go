@@ -93,6 +93,9 @@ func handleCmdKey(char rune, key keyboard.Key) bool {
 	case key == keyboard.KeyPgdn || char == 0x04 || key == keyboard.KeyCtrlD: // PgDn or Ctrl+D scroll down
 		scrollOutput(-1)
 		return true
+	case key == keyboard.KeyTab || char == '\t':
+		completeCmd()
+		return true
 	case key == keyboard.KeySpace:
 		ui.buf = append(ui.buf, ' ')
 		return true
@@ -106,6 +109,66 @@ func handleCmdKey(char rune, key keyboard.Key) bool {
 		return true
 	}
 	return true
+}
+
+func allCommandNames() []string {
+	seen := map[string]bool{}
+	for name := range builtins {
+		seen[name] = true
+	}
+	for name := range enabledModCommands() {
+		seen[name] = true
+	}
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func completeCmd() {
+	text := string(ui.buf)
+	// Only complete the first word of a pipeline segment (after ; && || |).
+	start := 0
+	for i, r := range text {
+		if r == ';' || r == '|' || r == '&' {
+			start = i + 1
+		}
+	}
+	prefix := strings.TrimLeft(text[start:], " \t")
+	wordEnd := 0
+	for wordEnd < len(prefix) && prefix[wordEnd] != ' ' && prefix[wordEnd] != '\t' {
+		wordEnd++
+	}
+	word := prefix[:wordEnd]
+	if word == "" {
+		return
+	}
+	var matches []string
+	for _, name := range allCommandNames() {
+		if strings.HasPrefix(name, word) {
+			matches = append(matches, name)
+		}
+	}
+	if len(matches) == 0 {
+		return
+	}
+	if len(matches) == 1 {
+		ui.buf = []rune(text[:start] + strings.Repeat(" ", len(prefix)-len(word)) + matches[0] + " ")
+		return
+	}
+	common := matches[0]
+	for _, m := range matches[1:] {
+		for len(common) > 0 && !strings.HasPrefix(m, common) {
+			common = common[:len(common)-1]
+		}
+	}
+	if len(common) > len(word) {
+		ui.buf = []rune(text[:start] + strings.Repeat(" ", len(prefix)-len(word)) + common)
+		return
+	}
+	cmdPrint("Commands: " + strings.Join(matches, "  "))
 }
 
 func scrollOutput(dir int) {
@@ -255,6 +318,17 @@ var wallPalettes = [][5]rune{
 	{'|', '_', '/', '\\', '·'},
 	{'│', '─', '╱', '╲', '┼'},
 	{'█', '█', '█', '█', '█'},
+	{'#', '=', '/', '\\', '+'},
+	{':', '-', '/', '\\', '+'},
+}
+
+// wallGlyphs returns the active theme's wall glyphs unless the player
+// explicitly cycled to a legacy wall palette with /party.
+func wallGlyphs() [5]rune {
+	if wallStyle <= 0 {
+		return activeTheme().Wall
+	}
+	return wallPalettes[wallStyle%len(wallPalettes)]
 }
 
 var spinOn bool
@@ -273,6 +347,7 @@ var builtins = map[string]builtinFunc{
 	"tp":        cmdTP,
 	"seed":      cmdSeed,
 	"gen":       cmdGen,
+	"engine":    cmdEngine,
 	"fov":       cmdFov,
 	"height":    cmdHeight,
 	"reset":     cmdReset,
@@ -296,9 +371,26 @@ var builtins = map[string]builtinFunc{
 	"img":       cmdImg,
 	"video":     cmdVideo,
 	"mod":       cmdMod,
+	"theme":     cmdTheme,
+	"model":     cmdModel,
+	"map":       cmdMap,
 }
 
-func cmdHelp(_ []string) (string, int) {
+func cmdHelp(args []string) (string, int) {
+	if len(args) > 0 {
+		name := strings.ToLower(args[0])
+		if usage, ok := commandUsage[name]; ok {
+			return name + "  " + usage, 0
+		}
+		if spec, ok := findEnabledModCommand(name); ok {
+			u := spec.Usage
+			if u == "" {
+				u = "[args]"
+			}
+			return fmt.Sprintf("Mod command %s (mod %s): %s %s", name, spec.ID, name, u), 0
+		}
+		return fmt.Sprintf("Unknown command %q; use help to list all commands", name), 1
+	}
 	help := `Available commands:
    help              Show help      clear Clear history
    where             Position / floor count / facing / shards
@@ -333,9 +425,27 @@ func cmdHelp(_ []string) (string, int) {
 
     mode                  Alias of mod (init.r overrides manifest)
 
-    5                 Fullscreen wall media / toggle door / search egg wall / raise camera (ESC exits)
+    [5]               Interaction key (not a command): door / ruins / mod rules / fullscreen media (ESC exits)
     E                 Talk to NPC / take core / search wall
      Operators: && and  || or  ; sequence  quotes and backslash escapes
+
+   NEW IN 1.1 (themes / models / map / mod reviews):
+     theme [id|list|next|prev]  Switch theme (mono/classic/amber/green/christmas/newyear/cyber)
+     model [corridor|door|stairs|core|cube]  Show annotated 3D ASCII model
+     map [all]        Print overhead ASCII map of explored cells
+     seed [n]         Show or set world seed (sets a reproducible world)
+     help <command>   Show detailed usage of one built-in or enabled mod command
+     Tab              Complete command names in the command panel
+     mod commands     List commands declared by enabled mods
+     mod rate <id> 1-5 [comment]   Rate a mod's playability (unofficial player review)
+     mod reviews [id]              Show player ratings / comments
+     mod check <id>   Compatibility + playability score (0-100)
+
+   NEW IN 1.2 (patch mods / wonders / hybrid SDF engine):
+     gen wonders     Procedural wonders: rings, colonnades, spirals, pyramids, vaults, shrines
+     engine dda|sdf   Switch between DDA maze and infinite 3D SDF ASCII engine
+     mod rules       Show key-5 interaction priority rules (core + mod declarations)
+     mod patches     Show active patch layers from enabled mods
  }`
 	var names []string
 	for name := range enabledModCommands() {
@@ -375,9 +485,9 @@ func dirText(a float64) string {
 }
 
 func cmdWhere(_ []string) (string, int) {
-	return fmt.Sprintf("Position (%d,%d)  Floor %d/%d (%dx%d)  Shards %d/%d  Facing %s (%.1f deg)  Pitch %.2f  Height %.2f  FOV %.2f",
+	return fmt.Sprintf("Position (%d,%d)  Floor %d/%d (%dx%d)  Shards %d/%d  Facing %s (%.1f deg)  Pitch %.2f  Height %.2f  FOV %.2f  Theme %s  Gen %s",
 		int(player.x), int(player.y), currentFloor, floorCount, gameMap.width, gameMap.height, shardProgress(), shardCount, dirText(player.angle), player.angle*180/math.Pi,
-		player.pitch, player.camHeight, settings.FOV), 0
+		player.pitch, player.camHeight, settings.FOV, activeTheme().ID, generatorName(activeGenerator)), 0
 }
 
 func cmdHome(_ []string) (string, int) {
@@ -406,10 +516,6 @@ func cmdTP(args []string) (string, int) {
 	player.x = float64(x) + 0.5
 	player.y = float64(y) + 0.5
 	return fmt.Sprintf("Teleported to (%d,%d)", x, y), 0
-}
-
-func cmdSeed(_ []string) (string, int) {
-	return fmt.Sprintf("Seed: %d", gameMap.seed), 0
 }
 
 func cmdFov(args []string) (string, int) {
