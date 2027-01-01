@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-VERSION=1.2.0
+VERSION=1.2.1
 
 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -ldflags='-s -w' -o examples/mods/go_story_mod/res/story.wasm ./examples/wasm_mod_src
 WRITE_SAMPLE_MODS=1 go test -run TestSampleModZipsManualAndCommandInstall ./...

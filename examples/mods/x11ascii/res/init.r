@@ -16,7 +16,7 @@ project_x=5
 project_y=5
 project_cols=40
 project_rows=20
-project_args=-source x11 -w 40 -h 20 -fps 10 -resize-term=false -keybar=2 -mouse=true -input -forceinput -v=false
+project_args=-source x11 -display :0 -w 40 -h 20 -fps 10 -resize-term=false -keybar=2 -mouse=true -input -forceinput -v=false
 interact_priority=10
 interact_target=x11
 interact_fullscreen=1

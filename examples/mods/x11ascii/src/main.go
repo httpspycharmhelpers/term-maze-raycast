@@ -246,7 +246,7 @@ func x11Display(display string) string {
 	if d := os.Getenv("DISPLAY"); d != "" {
 		return d
 	}
-	return "(未设置)"
+	return ":0"
 }
 
 func readQuit(fd int, quit chan struct{}, once *sync.Once) {

@@ -67,7 +67,9 @@ func dialX11(display string) (*xgb.Conn, string, error) {
 		d = os.Getenv("DISPLAY")
 	}
 	if d == "" {
-		return nil, "", fmt.Errorf("DISPLAY 未设置（可用 -display :0，或 export DISPLAY=:0）")
+		// Termux:X11 (startx11) always uses :0; default to it so the game mod
+		// works without exporting DISPLAY in the terminal first.
+		d = ":0"
 	}
 	if strings.HasPrefix(d, "/") {
 		c, err := dialUnix(d)
@@ -719,12 +721,15 @@ func x11Probe(display string) error {
 	setup := xproto.Setup(s.conn)
 	root := setup.Roots[0]
 	fmt.Printf("X11 连接成功\n")
-	fmt.Printf("  display        : %s\n", func() string {
-		if display != "" {
-			return display
-		}
-		return "(来自 $DISPLAY)"
-	}())
+		fmt.Printf("  display        : %s\n", func() string {
+			if display != "" {
+				return display
+			}
+			if d := os.Getenv("DISPLAY"); d != "" {
+				return d + " (来自 $DISPLAY)"
+			}
+			return ":0 (默认)"
+		}())
 	fmt.Printf("  screen         : %dx%d\n", root.WidthInPixels, root.HeightInPixels)
 	fmt.Printf("  socket         : %s\n", s.path)
 	fmt.Printf("  root depth     : %d\n", root.RootDepth)

@@ -69,6 +69,26 @@ func TestKey5OpensDoorWithStoryPatchInstalled(t *testing.T) {
 	}
 }
 
+func TestKey5DoorWithAllRealMods(t *testing.T) {
+	snap := snapshotWorldTest()
+	defer restoreWorldTest(snap)
+	stopAllProjections()
+	scanMods()
+	applyMods()
+	defer stopAllProjections()
+	if len(installedMods) < 4 {
+		t.Skip("official example mods not installed in ~/mods")
+	}
+	initWorld(20, 1, 7)
+	player.x, player.y, player.angle = 5.5, 5.5, math.Pi/2
+	doors = append(doors, Door{X: 6, Y: 5})
+	syncDoors()
+	interactKey5()
+	if i := doorIdxAt(6, 5); i < 0 || !doors[i].Open {
+		t.Fatalf("key 5 did not open door with all installed mods: %+v", doors)
+	}
+}
+
 func TestKey5SearchesEggWall(t *testing.T) {
 	snap := snapshotWorldTest()
 	defer restoreWorldTest(snap)

@@ -264,6 +264,7 @@ type modProjection struct {
 	canvas      *ansiCanvas
 	input       *os.File
 	interactive bool
+	waited      chan struct{}
 	mu          sync.Mutex
 }
 
@@ -402,7 +403,7 @@ func startProjection(w projectionWanted) (*modProjection, error) {
 	p := &modProjection{
 		id: w.id, name: w.name, x: w.x, y: w.y, args: append([]string{}, w.args...),
 		cols: w.cols, rows: w.rows, cmd: cmd, canvas: newANSICanvas(w.cols, w.rows),
-		input: input, interactive: w.interactive,
+		input: input, interactive: w.interactive, waited: make(chan struct{}),
 	}
 	go func() {
 		buf := make([]byte, 8192)
@@ -418,6 +419,8 @@ func startProjection(w projectionWanted) (*modProjection, error) {
 			}
 		}
 	}()
+	// Always reap the child so exited projections never become zombies.
+	go func() { _ = cmd.Wait(); close(p.waited) }()
 	return p, nil
 }
 
@@ -427,8 +430,8 @@ func stopProjection(p *modProjection) {
 	}
 	if p.cmd.Process != nil {
 		_ = p.cmd.Process.Kill()
-		_ = p.cmd.Wait()
 	}
+	<-p.waited
 	if p.input != nil {
 		_ = p.input.Close()
 	}
