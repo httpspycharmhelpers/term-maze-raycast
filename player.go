@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -184,28 +185,58 @@ func (player *Player) move() {
 		}
 
 		if sdfWorld.active {
-			switch char {
-			case 'q':
+			switch {
+			case char == 'q' || char == 'Q':
 				openMenu(menuConfirm)
-			case '\x1b':
+			case char == '\x1b':
 				openMenu(menuPause)
-			case '1', '3', '2', '8', '4', '6':
-				heldMu.Lock()
-				pressCount[char]++
-				glideStart[char] = time.Now()
-				heldMu.Unlock()
-			case '7':
-				heldMu.Lock()
-				pressCount['7']++
-				glideStart['7'] = time.Now()
-				heldMu.Unlock()
-			case '9':
-				heldMu.Lock()
-				pressCount['9']++
-				glideStart['9'] = time.Now()
-				heldMu.Unlock()
-			case 'v', 'V':
+			case char == '/':
+				ui.buf = ui.buf[:0]
+				ui.active = true
+				ui.closing = false
+				ui.openT = time.Now()
+				ui.histIdx = len(ui.hist)
+			case char == '5':
+				sdfInteractKey5()
+			case char == 'v' || char == 'V':
 				cycleSDFVisual()
+			case char == '%':
+				sdfWorld.minimap = !sdfWorld.minimap
+				setStatus(map[bool]string{true: "Minimap: ON", false: "Minimap: OFF"}[sdfWorld.minimap])
+			case char == '+' || char == '=':
+				settings.FOV = clampF(settings.FOV+0.1, 0.3, 2.0)
+				setStatus(fmt.Sprintf("FOV %.1f", settings.FOV))
+			case char == '-' || char == '_':
+				settings.FOV = clampF(settings.FOV-0.1, 0.3, 2.0)
+				setStatus(fmt.Sprintf("FOV %.1f", settings.FOV))
+			default:
+				// Numpad 1-9, WASD, arrow keys and PgUp/PgDn all map to the
+				// same glide/press counters so the endless mode feels like the
+				// main game and works on phones without a numpad.
+				mapped := rune(0)
+				switch {
+				case char == 'w' || char == 'W' || keyCode == keyboard.KeyArrowUp:
+					mapped = '2'
+				case char == 's' || char == 'S' || keyCode == keyboard.KeyArrowDown:
+					mapped = '8'
+				case char == 'a' || char == 'A':
+					mapped = '4'
+				case char == 'd' || char == 'D':
+					mapped = '6'
+				case keyCode == keyboard.KeyArrowLeft:
+					mapped = '1'
+				case keyCode == keyboard.KeyArrowRight:
+					mapped = '3'
+				case keyCode == keyboard.KeyPgup:
+					mapped = '7'
+				case keyCode == keyboard.KeyPgdn:
+					mapped = '9'
+				case strings.ContainsRune("12346789", char):
+					mapped = char
+				}
+				if mapped != 0 {
+					sdfKeyPress(mapped)
+				}
 			}
 			continue
 		}

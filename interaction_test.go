@@ -73,9 +73,16 @@ func TestKey5DoorWithAllRealMods(t *testing.T) {
 	snap := snapshotWorldTest()
 	defer restoreWorldTest(snap)
 	stopAllProjections()
+	oldTheme := currentThemeID
+	oldMods := append([]ModInfo{}, installedMods...)
+	defer func() {
+		stopAllProjections()
+		resetModPatches()
+		installedMods = oldMods
+		currentThemeID = oldTheme
+	}()
 	scanMods()
 	applyMods()
-	defer stopAllProjections()
 	if len(installedMods) < 4 {
 		t.Skip("official example mods not installed in ~/mods")
 	}

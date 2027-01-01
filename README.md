@@ -95,6 +95,15 @@ go build -o term-maze-raycast . && ./term-maze-raycast
 
 启动菜单新增 3D ASCII 走廊横幅；按 `Enter` 开始游戏，或在菜单里选 Settings → Theme。
 
+### 无尽 3D 模式（`/engine sdf`）
+
+使用 2D 可行走区域 SDF + 柱体拉伸成真实 3D 墙体的光线步进引擎（与 `level0-3d-demo` / `term-maze-raycast-sdf-cpp` 同源方案，避免周期性地标造成的阴影重合）。房间、走廊、柱厅、支路与顶灯由种子确定性生成，作为未来全局 3D 引擎的试验床。按键与迷宫一致且更全：
+
+- `2`/`8`/`4`/`6` 或 `W`/`S`/`A`/`D` 移动，`↑`/`↓` 前进后退，`←`/`→` 转向
+- `1`/`3` 转向，`7`/`9` 或 `PgUp`/`PgDn` 抬头低头，`+`/`-` 调 FOV
+- `5` 靠近传送门进入下一扇区；`V` 切换 ASCII Clean / Shaded / Dense；`%` 开关俯视小地图
+- `/` 命令面板、`Esc` 暂停、`q` 退出
+
 ---
 
 ## 命令面板 `/`
